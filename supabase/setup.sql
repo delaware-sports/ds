@@ -1,12 +1,8 @@
 -- LCTT database setup. Paste all of this into Supabase > SQL Editor.
--- 1. Change the five passwords below (8 characters or more).  2. Press Run.
--- Safe to run again, for example to change passwords. It never erases scores.
+-- 1. Change the admin password below (8 characters or more).  2. Press Run.
+-- Safe to run again, for example to change the password. It never erases scores.
 
-set lctt.admin = 'CHANGE-ME';   -- creates, edits and deletes tournaments
-set lctt.red1  = 'CHANGE-ME';
-set lctt.red2  = 'CHANGE-ME';
-set lctt.blue1 = 'CHANGE-ME';
-set lctt.blue2 = 'CHANGE-ME';
+set lctt.admin = 'CHANGE-ME';
 
 -- Nothing below needs editing ------------------------------------------------
 create schema if not exists extensions;
@@ -26,6 +22,12 @@ create table if not exists public.lctt_scorers (
 create table if not exists public.lctt_sessions (
   token_hash text primary key, name text not null references public.lctt_scorers on delete cascade, expires timestamptz not null
 );
+-- Private links for each tournament's captains (a1, b1) and vice captains (a2, b2).
+create table if not exists public.lctt_keys (
+  cup text not null, role text not null check (role in ('a1', 'a2', 'b1', 'b2')), key text not null unique, primary key (cup, role)
+);
+alter table public.lctt_keys enable row level security;
+revoke all on public.lctt_keys from public, anon, authenticated;
 alter table public.lctt_docs enable row level security;
 alter table public.lctt_scorers enable row level security;
 alter table public.lctt_sessions enable row level security;
@@ -62,45 +64,73 @@ begin
   return jsonb_build_object('token', t);
 end $$;
 
--- The only way to change a score.
+-- True while p_token is the admin's sign-in.
+create or replace function public.lctt_is_admin(p_token text) returns boolean
+language sql stable security definer set search_path = public, extensions, pg_temp as $$
+  select exists (select 1 from lctt_sessions where name = 'admin' and expires > now()
+    and token_hash = encode(digest(coalesce(p_token, ''), 'sha256'), 'hex'));
+$$;
+
+-- Which captain a private link belongs to, or null.
+create or replace function public.lctt_who(p_key text) returns jsonb
+language sql stable security definer set search_path = public, extensions, pg_temp as $$
+  select jsonb_build_object('cup', k.cup, 'role', k.role) from lctt_keys k
+    join lctt_docs d on d.path = 'cups/' || k.cup and coalesce(d.data->>'gone', '') <> 'true' where k.key = p_key;
+$$;
+
+-- The admin's list of private links for one tournament. p_reset replaces one of them.
+create or replace function public.lctt_links(p_token text, p_cup text, p_reset text default null) returns jsonb
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
+begin
+  if not lctt_is_admin(p_token) then raise exception 'signed_out' using errcode = '28000'; end if;
+  if not exists (select 1 from lctt_docs where path = 'cups/' || p_cup) then raise exception 'bad_data' using errcode = '22023'; end if;
+  delete from lctt_keys where cup = p_cup and role = p_reset;
+  insert into lctt_keys select p_cup, r, encode(gen_random_bytes(16), 'hex') from unnest(array['a1', 'a2', 'b1', 'b2']) r on conflict (cup, role) do nothing;
+  return (select jsonb_object_agg(role, key) from lctt_keys where cup = p_cup);
+end $$;
+
+-- The only way to change anything. The admin can change everything. A captain or vice captain
+-- can change the scores and lineups of their tournament, and the players of their own team.
 create or replace function public.lctt_write(p_token text, p_path text, p_data jsonb) returns bigint
 language plpgsql security definer set search_path = public, extensions, pg_temp as $$
-declare r bigint; who text; live text;
+declare r bigint; boss boolean := lctt_is_admin(p_token); k jsonb; old jsonb; c text; t text;
 begin
-  select name into who from lctt_sessions where token_hash = encode(digest(coalesce(p_token, ''), 'sha256'), 'hex') and expires > now();
-  if who is null then
-    raise exception 'signed_out' using errcode = '28000';
-  end if;
+  if not boss then k := lctt_who(p_token); if k is null then raise exception 'signed_out' using errcode = '28000'; end if; end if;
   if p_path is null or p_data is null
      or p_path !~ '^(settings/app|cups/[a-z0-9]{1,20}|c/[a-z0-9]{1,20}/(teams/[ab]|matches/(r[1-8][sd][1-6]|tb)))$'
-     or jsonb_typeof(p_data) not in ('object', 'null') or length(p_data::text) > 4000 then
+     or jsonb_typeof(p_data) <> 'object' or length(p_data::text) > 4000 then
     raise exception 'bad_data' using errcode = '22023';
   end if;
-  if who <> 'admin' then              -- scorers: only teams and matches of the live tournament
-    select data->>'current' into live from lctt_docs where path = 'settings/app';
-    if p_path !~ '^c/' or live is null or split_part(p_path, '/', 2) <> live then
-      raise exception 'admin_only' using errcode = '22023';
+  c := split_part(p_path, '/', 2); t := split_part(p_path, '/', 4);
+  if not boss and (p_path !~ '^c/' or c <> k->>'cup' or (p_path ~ '/teams/' and t <> left(k->>'role', 1))) then
+    raise exception 'admin_only' using errcode = '22023';
+  end if;
+  if p_path ~ '/teams/' then
+    select data into old from lctt_docs where path = p_path;
+    if not boss then                  -- who is captain stays the admin's choice
+      p_data := (p_data - 'cap' - 'vice') || jsonb_build_object('cap', coalesce(old->'cap', '0'), 'vice', coalesce(old->'vice', '1'));
+    elsif old is not null then        -- a new captain needs a new link; the old one stops working
+      if p_data->'cap' is distinct from old->'cap' then delete from lctt_keys where cup = c and role = t || '1'; end if;
+      if p_data->'vice' is distinct from old->'vice' then delete from lctt_keys where cup = c and role = t || '2'; end if;
     end if;
   end if;
-  insert into lctt_docs as d values (p_path, nullif(p_data, 'null'::jsonb), nextval('lctt_rev'))
+  insert into lctt_docs as d values (p_path, p_data, nextval('lctt_rev'))
     on conflict (path) do update set data = excluded.data, rev = nextval('lctt_rev') returning d.rev into r;
   return r;
 end $$;
-revoke all on function public.lctt_login(text, text), public.lctt_write(text, text, jsonb) from public;
-grant execute on function public.lctt_login(text, text), public.lctt_write(text, text, jsonb) to anon, authenticated;
+revoke all on function public.lctt_login(text, text), public.lctt_write(text, text, jsonb), public.lctt_who(text), public.lctt_links(text, text, text), public.lctt_is_admin(text) from public, anon, authenticated;
+grant execute on function public.lctt_login(text, text), public.lctt_write(text, text, jsonb), public.lctt_who(text), public.lctt_links(text, text, text) to anon, authenticated;
 
--- Save the passwords from the top, scrambled so nobody can read them back.
+-- Save the admin password, scrambled so nobody can read it back.
 do $$
-declare n text; pw text;
+declare pw text := current_setting('lctt.admin');
 begin
-  foreach n in array array['admin', 'red1', 'red2', 'blue1', 'blue2'] loop
-    pw := current_setting('lctt.' || n);
-    if pw = 'CHANGE-ME' or length(pw) < 8 then
-      raise exception 'Set a password of 8 or more characters for % at the top, then press Run again.', n;
-    end if;
-    insert into public.lctt_scorers (name, hash) values (n, extensions.crypt(pw, extensions.gen_salt('bf', 10)))
-      on conflict (name) do update set hash = excluded.hash, fails = 0, wait_until = null;
-    delete from public.lctt_sessions where name = n;
-  end loop;
+  if pw = 'CHANGE-ME' or length(pw) < 8 then
+    raise exception 'Set an admin password of 8 or more characters at the top, then press Run again.';
+  end if;
+  delete from public.lctt_scorers where name <> 'admin';     -- logins from an earlier version
+  delete from public.lctt_sessions;
+  insert into public.lctt_scorers (name, hash) values ('admin', extensions.crypt(pw, extensions.gen_salt('bf', 10)))
+    on conflict (name) do update set hash = excluded.hash, fails = 0, wait_until = null;
 end $$;
-select 'LCTT is ready. Scorers: ' || string_agg(name, ', ' order by name) as result from public.lctt_scorers;
+select 'LCTT is ready. Sign in as admin in the app.' as result;

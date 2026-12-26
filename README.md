@@ -17,7 +17,7 @@ Live scoring for a yearly Laver Cup style team event. The standard format is 2 t
 | `app.js` | Screens, actions and database sync |
 | `index.html` | Page shell and styles |
 | `config.js` | Supabase address and public key |
-| `supabase/setup.sql` | Tables, security rules and scorer logins |
+| `supabase/setup.sql` | Tables, security rules and the admin login |
 | `memories.jpg` | Cartoon group picture on the Scores page |
 | `trophies.jpg` | This year's trophies on the Scores page |
 | `tests/` | Rules tests: `node --test tests/*.test.js` |
@@ -27,14 +27,16 @@ Live scoring for a yearly Laver Cup style team event. The standard format is 2 t
 GitHub Pages publishes `main` at https://vharsh62-bot.github.io/LCTT/
 
 - Anyone with the link watches live, with no sign-in.
-- One admin login manages tournaments and can change everything.
-- Four scorer logins (two per team) can change teams, lineups and scores of the live tournament only.
+- One admin password manages tournaments and can change everything.
+- Each team's captain and vice captain (the first two players unless the admin picks others) get a private link, with no password.
+  It lets them change scores and lineups in that tournament, and the players of their own team. Anyone holding the link has that access,
+  so send it privately. The admin can replace it at any time.
 
 ## Database
 
-Supabase, in tables starting with `lctt_`. Run `supabase/setup.sql` once in the SQL Editor after putting the five
-passwords at the top. Run it again to change passwords; scores are kept. Never commit real passwords here.
-The key in `config.js` is public by design: it can only read. Saving goes through `lctt_write`, which needs a scorer sign-in.
+Supabase, in tables starting with `lctt_`. Run `supabase/setup.sql` once in the SQL Editor after putting the admin
+password at the top. Run it again to change the password; scores are kept. Never commit real passwords here.
+The key in `config.js` is public by design: it can only read. Saving goes through `lctt_write`, which needs the admin's sign-in or a captain's link.
 The admin creates the first tournament in the app; nothing is shown before that.
 Until the tables exist, the site runs in practice mode and keeps scores on that device only.
 Use one scorer per match: if two people score the same match at once, the last tap wins.

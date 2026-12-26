@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Delaware Table Tennis Cup</title>
+<meta name="claude:search" content="Live scoreboard for a Laver Cup style team table tennis tournament: two teams of six, five rounds, 28 singles and doubles matches, 80 points. People set lineups, tap to score each match point by point, and follow the standings live. Looks like a red and blue table tennis table seen from above. Also called LCTT, scoring app, ping pong team cup.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121013);--ink:light-dark(#17131a,#f6f2f4);--dim:light-dark(#625b66,#b0a7b2);--line:light-dark(#dcd6dd,#3a343c);--soft:light-dark(#f4f0f3,#1f1b21);--a:#c8192c;--b:#0a4f9e;--at:light-dark(#b81426,#ff8089);--bt:light-dark(#0a4f9e,#7db8ff);--ball:#ffb000}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+h1,h2,h3,.num{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1.05;margin:0}
+h2{font-size:30px}h3{font-size:21px}p{margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}button:disabled{cursor:default}
+:focus-visible{outline:3px solid var(--ball);outline-offset:2px}
+.btn{min-height:46px;padding:8px 18px;border:2px solid var(--ink);border-radius:8px;background:none;font-weight:600}
+.btn.main{background:var(--ink);color:var(--bg)}.btn:disabled{opacity:.45}
+.wrap{max-width:1040px;margin:auto;padding:28px 16px;display:grid;gap:36px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.dim{color:var(--dim)}
+.at{color:var(--at)}.bt{color:var(--bt)}
+nav{position:fixed;z-index:5;inset:auto 0 0;background:var(--ink);display:flex;justify-content:center}
+nav a{flex:1;max-width:150px;min-height:60px;display:grid;place-items:center;color:var(--bg);text-decoration:none;font-weight:600;font-size:15px;border-top:5px solid transparent}
+nav a[aria-current]{border-color:var(--ball)}
+#toast{position:fixed;z-index:30;left:16px;right:16px;bottom:76px;margin:auto;max-width:460px;background:var(--ball);color:#17131a;padding:12px 16px;border-radius:8px;font-weight:600}
+#toast:empty{display:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+/* The scoreboard is the table from above: two courts, white lines, a net. */
+.table{position:relative;overflow:hidden;color:#fff;display:grid;grid-template-columns:1fr 1fr;min-height:clamp(340px,54vh,520px)}
+.half{padding:62px 12px 84px;display:grid;align-content:center;justify-items:center;text-align:center;box-shadow:inset 0 0 0 4px #fff;gap:2px}
+.half.a{background:linear-gradient(115deg,#dc2438,#b01224)}.half.b{background:linear-gradient(115deg,#1261bb,#083f82)}
+.half::before{content:"";grid-area:1/1;display:none}
+.half .num{font-size:clamp(120px,27vw,240px);font-weight:800;line-height:.86;font-variant-numeric:tabular-nums}
+.half h2{font-size:clamp(23px,4.4vw,40px);overflow-wrap:anywhere}
+.net{position:absolute;inset:0 auto 0 50%;width:10px;margin-left:-5px;background:repeating-linear-gradient(0deg,#fff 0 2px,#17131a 2px 7px);box-shadow:7px 0 9px #0005}
+.table h1{position:absolute;z-index:1;top:16px;left:0;right:0;margin:auto;width:max-content;max-width:94%;background:#17131a;color:#fff;padding:7px 16px;border-radius:6px;font-size:clamp(20px,4vw,28px)}
+.say{position:absolute;z-index:1;bottom:18px;left:0;right:0;margin:auto;width:max-content;max-width:92%;background:#fff;color:#17131a;border-radius:6px;padding:8px 16px;font-weight:600;text-align:center}
+.say.win{background:var(--ball);font-size:20px}
+.bit{position:absolute;z-index:2;top:-20px;width:11px;height:11px;border-radius:50%;background:var(--ball);animation:fall 3.4s linear infinite}
+.bit:nth-child(3n){background:#fff}@keyframes fall{to{transform:translateY(600px)}}
+.race{display:grid;gap:8px}.race>div:first-child{position:relative;display:flex;height:26px;background:var(--soft);border-radius:4px}
+.race i{display:block;height:100%}.race i.a{background:var(--a);border-radius:4px 0 0 4px}.race i.b{background:var(--b);margin-left:auto;border-radius:0 4px 4px 0}
+.race b{position:absolute;left:50%;top:-6px;bottom:-6px;width:4px;margin-left:-2px;background:var(--ink)}
+.rounds{display:grid;gap:4px}
+.rd{display:grid;grid-template-columns:92px 1fr 64px;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.rd>span:last-child{white-space:nowrap;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.pips{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
+.pips a{height:32px;border-radius:4px;background:var(--soft);display:grid;place-items:center;font-size:14px;font-weight:600;color:var(--dim);text-decoration:none}
+.pips .a{background:var(--a);color:#fff}.pips .b{background:var(--b);color:#fff}.pips .live{outline:3px solid var(--ball);color:var(--ink)}
+/* match rows */
+.list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:12px}
+.m{border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:8px;align-content:start}
+.m.live{border:3px solid var(--ball)}
+.m>.top{display:flex;justify-content:space-between;gap:8px;font-size:15px;color:var(--dim)}
+.side{display:grid;grid-template-columns:8px 1fr auto;gap:10px;align-items:center;font-weight:600}
+.side i{height:24px;border-radius:2px}.side.a i{background:var(--a)}.side.b i{background:var(--b)}
+.side .num{font-size:30px;font-variant-numeric:tabular-nums}.side.lost{font-weight:400;color:var(--dim)}
+.m .row{margin-top:2px}.m .btn{flex:1;min-height:44px;padding:6px 10px}
+.pick{display:flex;gap:6px;overflow-x:auto;padding:4px}.pick a{flex:1 0 auto;min-width:58px;min-height:46px;display:grid;place-items:center;border-radius:8px;background:var(--soft);color:inherit;text-decoration:none;font-weight:600}
+.pick a[aria-current]{background:var(--ink);color:var(--bg)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px}
+.team{border-radius:12px;padding:18px;color:#fff;display:grid;gap:10px}.team.a{background:var(--a)}.team.b{background:var(--b)}
+.team label{display:grid;grid-template-columns:74px 1fr;align-items:center;gap:8px;font-weight:600}
+.team input{width:100%;min-height:46px;font-size:16px;border:0;border-radius:6px;padding:8px 12px;background:#fff;color:#17131a}
+.team input:disabled{opacity:.85}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:10px 6px;text-align:right;border-bottom:1px solid var(--line)}
+th{font-size:14px;color:var(--dim);font-weight:600}th:first-child,td:first-child{text-align:left;overflow-wrap:anywhere}td:first-child{font-weight:600}
+ul{margin:8px 0 0;padding-left:20px}li{margin:5px 0;max-width:68ch}
+/* overlays */
+#over:empty{display:none}#over>*{position:fixed;z-index:20;inset:0}
+.sheet{background:var(--bg);overflow:auto;padding:18px 16px 32px}.sheet>div{max-width:720px;margin:auto;display:grid;gap:20px}
+.chips{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.chips button{min-height:54px;border:2px solid var(--line);border-radius:8px;background:none;font-weight:600;padding:6px 8px;line-height:1.2;overflow-wrap:anywhere}
+.chips small{display:block;font-weight:500;font-size:13px}.chips button:disabled{color:var(--dim);background:var(--soft)}
+.chips .a[aria-pressed=true]{background:var(--a);border-color:var(--a);color:#fff}.chips .b[aria-pressed=true]{background:var(--b);border-color:var(--b);color:#fff}
+.final{display:grid;grid-template-columns:1fr 1fr;gap:12px}.final input{width:100%;font-size:32px;font-weight:700;text-align:center;min-height:62px;border:2px solid var(--line);border-radius:8px;background:none}
+.ump{display:grid;grid-template-rows:auto 1fr auto;background:#17131a;color:#fff}
+.ump .bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:8px 12px}
+.ump .btn{border-color:#fff;color:#fff;flex:1 1 auto;padding:8px 12px}.ump .btn.go{background:var(--ball);border-color:var(--ball);color:#17131a}
+.court{display:grid;grid-template-columns:1fr;grid-template-rows:1fr 1fr;gap:8px;overflow:hidden}
+.court button{border:4px solid #fff;color:#fff;display:grid;align-content:center;justify-items:center;gap:4px;padding:6px;user-select:none;-webkit-user-select:none}
+.court .a{background:var(--a)}.court .b{background:var(--b)}.court button:active{filter:brightness(1.2)}
+.court .num{font-size:min(30vh,44vw,300px);font-weight:800;line-height:.82;font-variant-numeric:tabular-nums}
+.court .who{font-size:20px;font-weight:600;line-height:1.2;overflow-wrap:anywhere}
+.sv{min-height:26px;font-weight:700;display:flex;gap:8px;align-items:center}.sv::before{content:"";width:18px;height:18px;border-radius:50%;background:var(--ball)}.sv:empty{visibility:hidden}
+@media(min-width:700px){.court{grid-template-columns:1fr 1fr;grid-template-rows:1fr}.court .num{font-size:min(50vh,34vw)}}
+@media(max-width:600px){.rd{grid-template-columns:66px 1fr 56px;gap:8px}}
+</style>
+<main id="view"><div class="table"><div class="half a"></div><div class="half b"></div><div class="net"></div><h1>Delaware Table Tennis Cup</h1><p class="say">Loading the live scores</p></div></main>
+<nav id="nav" aria-label="Sections"></nav>
+<div id="over"></div>
+<div id="toast" role="status"></div>
+<script src="rules.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

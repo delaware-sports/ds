@@ -1,6 +1,7 @@
-# Delaware Smash
+# Delaware Sports
 
-Live scoring for a yearly Laver Cup style team event. The standard format is 2 teams of 6, 5 rounds, 28 matches, 80 points.
+Tournament maker with live scoring for table tennis, badminton, pickleball, tennis, carrom, darts, pool and other sports.
+The standard team cup format is 2 teams of 6, 5 rounds, 28 matches, 80 points.
 
 - **Scores**: live team score, race to 41, matches in play, round-by-round results
 - **Matches**: lineups checked against the rules, a one-tap legal draw for rounds 1 to 4, and a full-screen umpire view with undo and serve tracking
@@ -17,7 +18,8 @@ Chosen when the admin creates a tournament, each with its own options:
 - Singles or doubles round robin (3 to 12)
 - Singles or doubles groups, then knockout (6 to 32)
 
-Events start from the ITTF laws: games to 11, win by 2, serve every 2 points. Group order follows the ITTF method.
+Every type is available for every sport. Each sport starts from its usual or official scoring (`sports.js`). Group order follows
+the ITTF method: match points, then only the matches between those level.
 
 ## Files
 
@@ -25,12 +27,13 @@ Events start from the ITTF laws: games to 11, win by 2, serve every 2 points. Gr
 | --- | --- |
 | `rules.js` | Format, scoring, lineup limits, clinch and tie-break logic (no page code) |
 | `poster.js` | Draws the shareable pictures |
+| `sports.js` | Scoring rules, wording and defaults for each sport |
 | `events.js` | Knockout, round robin and group events: brackets, tables and match rules |
 | `app.js` | Screens, actions and database sync |
 | `index.html` | Page shell and styles |
 | `config.js` | Supabase address and public key |
 | `supabase/setup.sql` | Tables, security rules and the admin login |
-| `smash.jpg` | Cartoon scene on the shareable pictures |
+| `smash.jpg`, `art-*.jpg` | Cartoon scene for each sport on the shareable pictures |
 | `memories.jpg` | Cartoon group picture on the Scores page |
 | `trophies.jpg` | This year's trophies on the Scores page |
 | `tests/` | Rules tests: `node --test tests/*.test.js` |

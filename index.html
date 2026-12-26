@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Delaware Smash</title>
-<meta name="claude:search" content="Live scoreboard for a Laver Cup style team table tennis tournament: two teams playing rounds of singles and doubles. People set lineups, tap to score each match point by point, and follow the standings live. Looks like a red and blue table tennis table seen from above. An admin creates tournaments by year, sets the date, venue and format, and makes shareable invites. Also called LCTT, scoring app, ping pong team cup.">
-<meta property="og:title" content="Delaware Smash">
-<meta property="og:description" content="Two teams, one cup. Date, lineups and live table tennis scores.">
+<title>Delaware Sports</title>
+<meta name="claude:search" content="Live scoreboard and tournament maker for table tennis, badminton, pickleball, tennis, carrom, darts, pool and other sports. An admin picks the sport and a team cup, knockout, round robin or groups, sets the date, venue and rules, and makes shareable invites. Scorers tap to score point by point while everyone follows live. Looks like a red and blue court seen from above.">
+<meta property="og:title" content="Delaware Sports">
+<meta property="og:description" content="Tournaments with live scores: dates, draws, brackets and results.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap">
 <style>
@@ -118,10 +118,11 @@ body:has(.ump) #toast{bottom:auto;top:58px}
 @media(min-width:700px){.court{grid-template-columns:1fr 1fr;grid-template-rows:1fr}.court .num{font-size:min(50vh,34vw)}}
 @media(max-width:600px){.rd{grid-template-columns:66px 1fr 56px;gap:8px}}
 </style>
-<main id="view"><div class="table"><div class="half a"></div><div class="half b"></div><div class="net"></div><h1>Delaware Smash</h1><p class="say">Loading the live scores</p></div></main>
+<main id="view"><div class="table"><div class="half a"></div><div class="half b"></div><div class="net"></div><h1>Delaware Sports</h1><p class="say">Loading the live scores</p></div></main>
 <nav id="nav" aria-label="Sections"></nav>
 <div id="over"></div>
 <div id="toast" role="status"></div>
+<script src="sports.js"></script>
 <script src="rules.js"></script>
 <script src="events.js"></script>
 <script src="config.js"></script>

@@ -7,7 +7,7 @@ window.Poster = (() => {
   // p: { label, title, year, when, time, was, place, note, stats:[[number,word]], rule, link, trophies, off }
   return async function (p) {
     try { await Promise.race([Promise.all(['800 90' + HEAD, '700 40' + BODY].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 2500))]); } catch {}
-    const [scene, cups] = await Promise.all([load('smash.jpg'), p.trophies ? load('trophies.jpg') : null]);
+    const [scene, cups] = await Promise.all([load(p.art || 'smash.jpg'), p.trophies ? load('trophies.jpg') : null]);
     const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
     const box = (col, l, t, w, h, r = 0) => { x.fillStyle = col; x.beginPath(); x.roundRect(l, t, w, h, r); x.fill(); };
     // Text that shrinks, then wraps, until it fits. Returns the y below it.
@@ -15,7 +15,7 @@ window.Poster = (() => {
       s = String(s || ''); if (!s) return y; const lines = o.lines || 1, min = o.min || 24; let rows;
       for (; ; size -= 2) {
         x.font = (o.w || 800) + ' ' + size + (o.body ? BODY : HEAD); rows = [''];
-        for (const word of s.split(/\s+/)) { const t = (rows.at(-1) + ' ' + word).trim(); if (x.measureText(t).width <= max || !rows.at(-1)) rows[rows.length - 1] = t; else rows.push(word); }
+        for (const word of s.split(/ +/)) { const t = (rows.at(-1) + ' ' + word).trim(); if (x.measureText(t).width <= max || !rows.at(-1)) rows[rows.length - 1] = t; else rows.push(word); }
         if ((rows.length <= lines && rows.every(r => x.measureText(r).width <= max)) || size <= min) break;
       }
       rows = rows.slice(0, lines); x.fillStyle = o.c || '#fff'; x.textAlign = o.a || 'center'; x.textBaseline = 'top';
@@ -25,7 +25,7 @@ window.Poster = (() => {
     const cover = (im, t, h, fy) => { const s = W / im.width, sh = h / s, sy = Math.max(0, Math.min(im.height - sh, im.height * fy)); x.drawImage(im, 0, sy, im.width, sh, 0, t, W, h); };
 
     box(RED, 0, 0, W / 2, H); box(BLUE, W / 2, 0, W / 2, H);
-    if (scene) { cover(scene, 0, 540, 0); x.save(); x.translate(W / 2, 128); x.rotate(-.06); text('Smash!', 0, -44, 230, 96, { c: RED }); x.restore(); }
+    if (scene) { cover(scene, 0, 540, 0); x.save(); x.translate(W / 2, 128); x.rotate(-.06); text(p.word || 'Smash!', 0, -44, 196, 96, { c: RED }); x.restore(); }
     if (p.off) { x.fillStyle = 'rgba(23,19,26,.62)'; x.fillRect(0, 0, W, 540); }
     // name plate
     box(INK, 0, 520, W, 250); box('#fff', 0, 514, W, 8);

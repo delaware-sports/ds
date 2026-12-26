@@ -2,6 +2,7 @@
 // Extends Rules (rules.js), which on its own covers the two-team Laver Cup style format.
 (function (root) {
   const Rules = typeof module !== 'undefined' && module.exports ? require('./rules.js') : root.Rules;
+  const Sports = typeof module !== 'undefined' && module.exports ? require('./sports.js') : root.Sports;
   const team = { clean: Rules.clean, check: Rules.check, make: Rules.make };
   const TYPES = [
     ['team', 'Laver Cup style (two teams)'],
@@ -13,18 +14,18 @@
   const isEvent = f => !!f && Object.hasOwn(KINDS, f.type || '');
   const typeOf = f => isEvent(f) ? f.type + '-' + (f.mode === 'd' ? 'd' : 's') : 'team';
   const typeName = f => TYPES.find(t => t[0] === typeOf(f))[1];
-  // Starting settings. Games follow the ITTF laws: to 11, win by 2, serve changes every 2, odd number of games.
-  function preset(id) {
-    if (id === 'team') return team.clean();
+  // Starting settings for a type in a sport; the scoring comes from sports.js.
+  function preset(id, sport = 'tt') {
+    if (id === 'team') return team.clean({ sport });
     const [type, mode] = id.split('-');
-    return clean({ type, mode, n: { 'ko-s': 8, 'ko-d': 6, 'rr-s': 6, 'rr-d': 4, 'gko-s': 12, 'gko-d': 6 }[id], groups: id === 'gko-s' ? 4 : 2 });
+    return clean({ sport, type, mode, n: { 'ko-s': 8, 'ko-d': 6, 'rr-s': 6, 'rr-d': 4, 'gko-s': 12, 'gko-d': 6 }[id], groups: id === 'gko-s' ? 4 : 2 });
   }
   const int = (v, lo, hi, d) => { v = Math.round(Number(v)); return v >= lo && v <= hi ? v : d; };
   const odd = (v, d) => [1, 3, 5, 7].includes(+v) ? +v : d;
   function clean(f) {
     if (!isEvent(f)) return team.clean(f);
-    const [lo, hi] = KINDS[f.type], best = odd(f.best, 5);
-    const o = { type: f.type, mode: f.mode === 'd' ? 'd' : 's', n: int(f.n, lo, hi, 8), best, to: int(f.to, 5, 50, 11), by: int(f.by, 1, 2, 2), serve: int(f.serve, 1, 10, 2) };
+    const [lo, hi] = KINDS[f.type], best = odd(f.best, Sports.of(f).ev.best);
+    const o = { type: f.type, mode: f.mode === 'd' ? 'd' : 's', n: int(f.n, lo, hi, 8), best, ...Sports.scoring(f) };
     if (f.type !== 'rr') { o.bestF = odd(f.bestF, best); o.third = f.third === true; }
     if (f.type === 'gko') { o.groups = int(f.groups, 2, 8, 2); o.adv = int(f.adv, 1, 2, 2); }
     return o;
@@ -40,7 +41,7 @@
 
   function make(format) {
     if (!isEvent(format)) return team.make(format);
-    const f = clean(format), { won, validFinal, deuce, server } = team.make({ to: f.to, by: f.by, serve: f.serve });
+    const f = clean(format), { won, canEnd, validFinal, deuce, server } = Sports.core(f);
     const N = Array.from({ length: f.n }, (_, i) => i), G = f.type === 'gko' ? f.groups : f.type === 'rr' ? 1 : 0;
     const MATCHES = [], stages = [], size = f.mode === 'd' ? 2 : 1, letter = g => String.fromCharCode(65 + g);
     const add = m => MATCHES.push({ kind: f.mode, size, best: f.best, ...m });
@@ -169,7 +170,7 @@
       if (s.top.length) s.champ = 'e' + s.top[0];
       return s;
     }
-    return { ev: true, f, N, MATCHES, ALL: MATCHES, stages, groups, letter, last: stages.length, people: f.n * size, find: id => MATCHES.find(m => m.id === id), byId, won, validFinal, deuce, server, winner, need, tally, validGames, table, groupDone, slots, known, ready, locked, standing, first, rounds: R };
+    return { ev: true, f, N, MATCHES, ALL: MATCHES, stages, groups, letter, last: stages.length, people: f.n * size, find: id => MATCHES.find(m => m.id === id), byId, won, canEnd, validFinal, deuce, server, winner, need, tally, validGames, table, groupDone, slots, known, ready, locked, standing, first, rounds: R };
   }
 
   Object.assign(Rules, { clean, check, make, TYPES, typeOf, typeName, preset, isEvent });

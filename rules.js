@@ -1,6 +1,7 @@
 // The tournament format and rules, with no page or database code.
 // Rules.make(format) builds the match list and checks for one format.
 (function (root) {
+  const Sports = typeof module !== 'undefined' && module.exports ? require('./sports.js') : root.Sports;
   const DEFAULT = {
     n: 6,                                         // players per team
     rounds: [{ s: 3, d: 3, p: 1 }, { s: 3, d: 3, p: 2 }, { s: 3, d: 3, p: 3 }, { s: 3, d: 3, p: 4 }, { s: 2, d: 2, p: 5 }],
@@ -14,7 +15,7 @@
     f = f || {}; const D = DEFAULT, yes = (v, d) => typeof v === 'boolean' ? v : d;
     return {
       n: int(f.n, 2, 10, D.n), max: int(f.max, 0, 9, D.max), pairs: yes(f.pairs, D.pairs), final: yes(f.final, D.final),
-      to: int(f.to, 5, 50, D.to), by: int(f.by, 1, 2, D.by), serve: int(f.serve, 1, 10, D.serve), decider: yes(f.decider, D.decider),
+      ...Sports.scoring(f, 'team'), decider: yes(f.decider, D.decider),
       rounds: (Array.isArray(f.rounds) && f.rounds.length ? f.rounds : D.rounds).slice(0, 8).map(r => ({ s: int(r && r.s, 0, 6, 0), d: int(r && r.d, 0, 6, 0), p: int(r && r.p, 1, 20, 1) }))
     };
   }
@@ -36,17 +37,8 @@
     const ALL = MATCHES.concat(DECIDER), total = MATCHES.reduce((t, m) => t + m.pts, 0), need = Math.floor(total / 2) + 1;
     const find = id => ALL.find(m => m.id === id), early = m => !m.final && !m.tb;
 
-    const won = (a, b) => Math.max(a, b) >= f.to && Math.abs(a - b) >= f.by;
-    // A score the match could really have ended on: 21-19 or 24-22, but not 25-20.
-    const validFinal = (a, b) => Number.isInteger(a) && Number.isInteger(b) && a >= 0 && b >= 0 && won(a, b) && (Math.max(a, b) === f.to || (f.by > 1 && Math.abs(a - b) === f.by));
+    const { won, canEnd, validFinal, deuce, server } = Sports.core(f);
     const winner = d => d && d.status === 'done' ? (d.sa > d.sb ? 'a' : 'b') : '';
-    const deuce = d => f.by > 1 && d.sa >= f.to - 1 && d.sb >= f.to - 1;
-    // Which side serves: blocks of points, then every point from deuce.
-    function server(d) {
-      const n = d.sa + d.sb, first = d.first === 'b' ? 'b' : 'a', other = first === 'a' ? 'b' : 'a', at = 2 * (f.to - 1);
-      return (deuce(d) ? Math.ceil(at / f.serve) + n - at : Math.floor(n / f.serve)) % 2 ? other : first;
-    }
-
     // Why player i of `team` cannot join match m beside `picked`, or ''.
     function blocked(docs, team, m, i, picked) {
       const others = MATCHES.filter(x => x.id !== m.id), ids = x => (docs[x.id] && docs[x.id][team]) || [];
@@ -115,7 +107,7 @@
       }
       return rows.sort((x, y) => y.cup - x.cup || y.w - x.w || y.diff - x.diff || x.l - y.l);
     }
-    return { f, N, MATCHES, DECIDER, ALL, total, need, last, find, early, won, validFinal, winner, deuce, server, blocked, swap, ready, standing, draw, players };
+    return { f, N, MATCHES, DECIDER, ALL, total, need, last, find, early, won, canEnd, validFinal, winner, deuce, server, blocked, swap, ready, standing, draw, players };
   }
 
   const Rules = { DEFAULT, clean, check, make };

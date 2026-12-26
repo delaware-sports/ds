@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <title>Delaware Table Tennis Cup</title>
 <meta name="claude:search" content="Live scoreboard for a Laver Cup style team table tennis tournament: two teams of six, five rounds, 28 singles and doubles matches, 80 points. People set lineups, tap to score each match point by point, and follow the standings live. Looks like a red and blue table tennis table seen from above. Also called LCTT, scoring app, ping pong team cup.">
+<meta property="og:title" content="Delaware Table Tennis Cup">
+<meta property="og:description" content="Live scores: two teams, five rounds, 80 points.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap">
 <style>
@@ -72,9 +74,11 @@ nav a[aria-current]{border-color:var(--ball)}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:10px 6px;text-align:right;border-bottom:1px solid var(--line)}
 th{font-size:14px;color:var(--dim);font-weight:600}th:first-child,td:first-child{text-align:left;overflow-wrap:anywhere}td:first-child{font-weight:600}
 ul{margin:8px 0 0;padding-left:20px}li{margin:5px 0;max-width:68ch}
+.who-am{justify-content:space-between;margin-bottom:-14px}.pw input{display:block;width:100%;margin-top:6px;min-height:52px;font-size:18px;padding:8px 12px;border:2px solid var(--line);border-radius:8px;background:none}
+.mem{margin:0;background:var(--b);color:#fff}.mem img{display:block;width:100%;height:auto;max-width:1040px;margin:auto}.mem figcaption{max-width:1040px;margin:auto;padding:18px 16px 26px}
 /* overlays */
 #over:empty{display:none}#over>*{position:fixed;z-index:20;inset:0}
-.sheet{background:var(--bg);overflow:auto;padding:18px 16px 32px}.sheet>div{max-width:720px;margin:auto;display:grid;gap:20px}
+.sheet{background:var(--bg);overflow:auto;padding:18px 16px 32px}.sheet>*{max-width:720px;margin:auto;display:grid;gap:20px}
 .chips{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
 .chips button{min-height:54px;border:2px solid var(--line);border-radius:8px;background:none;font-weight:600;padding:6px 8px;line-height:1.2;overflow-wrap:anywhere}
 .chips small{display:block;font-weight:500;font-size:13px}.chips button:disabled{color:var(--dim);background:var(--soft)}
@@ -97,6 +101,7 @@ ul{margin:8px 0 0;padding-left:20px}li{margin:5px 0;max-width:68ch}
 <div id="over"></div>
 <div id="toast" role="status"></div>
 <script src="rules.js"></script>
+<script src="config.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -13,17 +13,25 @@ Live scoring for a Laver Cup style team event: 2 teams of 6, 5 rounds, 28 matche
 | `rules.js` | Format, scoring, lineup limits, clinch and tie-break logic (no page code) |
 | `app.js` | Screens, actions and database sync |
 | `index.html` | Page shell and styles |
+| `config.js` | Supabase address and public key |
+| `supabase/setup.sql` | Tables, security rules and scorer logins |
+| `memories.jpg` | Cartoon group picture on the Scores page |
 | `tests/` | Rules tests: `node --test tests/*.test.js` |
+
+## Live site
+
+GitHub Pages publishes `main` at https://vharsh62-bot.github.io/LCTT/
+
+- Anyone with the link watches live, with no sign-in.
+- Four scorer logins (two per team) can change lineups and scores.
 
 ## Database
 
-The live app is published as a Claude artifact and uses its built-in realtime database:
-`teams/a`, `teams/b`, `settings/cup`, and one document per match (`matches/r1s1` … `matches/r5d2`, `matches/tb`).
+Supabase, in tables starting with `lctt_`. Run `supabase/setup.sql` once in the SQL Editor after putting the four
+passwords at the top. Run it again to change passwords; scores are kept. Never commit real passwords here.
+The key in `config.js` is public by design: it can only read. Saving goes through `lctt_write`, which needs a scorer sign-in.
+Until the tables exist, the site runs in practice mode and keeps scores on that device only.
 Use one scorer per match: if two people score the same match at once, the last tap wins.
-
-Opened outside Claude (for example with `python3 -m http.server`), the app runs in practice mode and keeps
-scores in that browser only. To host it elsewhere with shared scores, replace the `backend.write` function and the
-`receive` calls in `connect()` (`app.js`) with your own database.
 
 ## House choices not set by the official rules
 

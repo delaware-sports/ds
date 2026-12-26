@@ -11,7 +11,7 @@ const doc = path => path in mine ? mine[path] : server[path];
 const matches = () => { const o = {}; for (const m of [...R.MATCHES, R.DECIDER]) { const d = doc('matches/' + m.id); if (d) o[m.id] = d; } return o; };
 
 function put(path, data) {               // data null deletes the document
-  if (!ready() || !canWrite) return toast('Scores are read-only right now.');
+  if (!ready() || !canWrite) return toast(ready() ? 'Sign in as a scorer to change this.' : 'Still connecting.');
   mine[path] = data; draw(); send();
 }
 async function send() {                  // one write at a time; quick taps collapse into the latest state
@@ -20,14 +20,14 @@ async function send() {                  // one write at a time; quick taps coll
     const data = mine[path];
     try {
       await backend.write(path, data); tries = 0;
-      if (mine[path] === data) { server[path] = data || undefined; delete mine[path]; }
+      if (mine[path] === data) { if (practice) server[path] = data || undefined; delete mine[path]; }
       else { const v = mine[path]; delete mine[path]; mine[path] = v; }
     } catch (e) {
-      const code = e && e.code;
-      if (code !== 'invalid_argument' && code !== 'quota_exceeded' && ++tries < 5) { await new Promise(r => setTimeout(r, 600 * tries + Math.random() * 400)); continue; }
+      const out = e.message === 'signed_out', bad = e.status >= 400 && e.status < 500 && e.status !== 429;
+      if (!bad && ++tries < 6) { await new Promise(r => setTimeout(r, 600 * tries + Math.random() * 400)); continue; }
       for (const k in mine) delete mine[k];
-      if (code === 'invalid_argument') { canWrite = false; note = 'You can watch live. Ask the organizer for edit access to keep score.'; }
-      toast('That did not save. The board shows the last saved score.'); tries = 0;
+      if (out) setMe(null);
+      toast(out ? 'Please sign in again. The last change was not saved.' : 'That did not save. The board shows the last saved score.'); tries = 0;
     }
   }
   sending = false; draw();
@@ -39,22 +39,56 @@ function receive(col, rows, fresh) {
   draw();
 }
 
-async function connect() {
-  if (!window.claude || !window.claude.use) {       // opened straight from the repo
-    const read = () => { try { return JSON.parse(localStorage.getItem('lctt')) || {}; } catch { return {}; } };
-    const load = () => { const all = read(); for (const c of COLS) receive(c, Object.entries(all).filter(([k]) => k.startsWith(c + '/')).map(([k, v]) => [k.split('/')[1], v]), true); };
-    backend = { async write(p, d) { const all = read(); if (d) all[p] = d; else delete all[p]; localStorage.setItem('lctt', JSON.stringify(all)); } };
-    note = 'Practice mode: scores stay in this browser and are not shared.';
-    addEventListener('storage', load); load(); return;
+/* ---------- Supabase: anyone reads, only a signed-in scorer writes (see supabase/setup.sql) ---------- */
+const SB = window.LCTT, revs = {}, SCORERS = { red1: ['a', 1], red2: ['a', 2], blue1: ['b', 1], blue2: ['b', 2] };
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { v ? localStorage.setItem(k, JSON.stringify(v)) : localStorage.removeItem(k); } catch {} } };
+let me = null, practice = false, lastGood = 0;
+
+async function api(path, body) {
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 10000);
+  try {
+    const res = await fetch(SB.url + '/rest/v1/' + path, { method: body ? 'POST' : 'GET', cache: 'no-store', signal: stop.signal, headers: { apikey: SB.key, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+    const out = await res.json().catch(() => null);
+    if (!res.ok) throw Object.assign(new Error((out && out.message) || 'HTTP ' + res.status), { status: res.status, code: out && out.code });
+    return out;
+  } finally { clearTimeout(t); }
+}
+function take(rows) {                    // keep only rows newer than what is already shown
+  for (const x of rows) if (x && x.path && !(revs[x.path] >= x.rev)) { revs[x.path] = x.rev; server[x.path] = x.data || undefined; }
+}
+async function refresh() {
+  try {
+    take(await api('lctt_docs?select=path,data,rev'));
+    lastGood = Date.now(); late = false; for (const c of COLS) heard[c] = true;
+  } catch (e) {
+    if (e.code === 'PGRST205' || e.code === '42P01') return startPractice();
+    if (Date.now() - lastGood > 25000 || !ready()) late = true;
   }
-  const timer = setTimeout(() => { if (!ready()) { late = true; draw(); } }, 10000);
-  const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
-  if (!db) { clearTimeout(timer); note = 'Sign in to Claude to see the live scores.'; late = true; return draw(); }
-  if (user && await user.can('data.write') === false) { canWrite = false; note = 'You are watching live.'; }
-  backend = { write: (p, d) => d ? db.doc(p).set(d) : db.doc(p).delete() };
-  for (const c of COLS) db.collection(c).onSnapshot(
-    s => receive(c, s.docs.map(d => [d.id, d.data()]), !s.metadata.fromCache),
-    () => { canWrite = false; note = 'The live connection ended. Reopen the page to reconnect.'; draw(); });
+  draw();
+}
+function setMe(v) {
+  me = v; store.set('lctt_scorer', v); canWrite = !!v;
+  note = v ? 'Signed in as ' + COLOR[SCORERS[v.name][0]] + ' scorer ' + SCORERS[v.name][1] + '.' : 'You are watching live.';
+}
+function startPractice() {               // the database has not been set up yet
+  practice = canWrite = true; note = 'Practice mode: scores stay on this device until the live database is set up.';
+  const load = () => { const all = store.get('lctt') || {}; for (const c of COLS) receive(c, Object.entries(all).filter(([k]) => k.startsWith(c + '/')).map(([k, v]) => [k.split('/')[1], v]), true); };
+  backend = { async write(p, d) { const all = store.get('lctt') || {}; if (d) all[p] = d; else delete all[p]; store.set('lctt', all); } };
+  addEventListener('storage', load); load();
+}
+async function connect() {
+  const saved = store.get('lctt_scorer'); setMe(saved && SCORERS[saved.name] ? saved : null); draw();
+  backend = { async write(path, data) { take([{ path, data, rev: await api('rpc/lctt_write', { p_token: me && me.token, p_path: path, p_data: data }) }]); } };
+  await refresh(); if (practice) return;
+  setInterval(() => { if (!document.hidden) refresh(); }, 10000);      // safety net under the instant updates
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  addEventListener('online', refresh);
+  const js = document.createElement('script');
+  js.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js';
+  js.onload = () => window.supabase.createClient(SB.url, SB.key, { auth: { persistSession: false } }).channel('lctt')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'lctt_docs' }, x => { take([x.new]); draw(); })
+    .subscribe(state => { if (state === 'SUBSCRIBED') refresh(); });
+  document.head.append(js);
 }
 
 /* ---------- names and small pieces ---------- */
@@ -80,7 +114,7 @@ function card(m, D) {
 
 /* ---------- views ---------- */
 function story(s, D) {
-  if (late && !ready()) return note || 'Live scores cannot be reached yet. Still trying.';
+  if (late && !ready()) return 'Live scores cannot be reached yet. Still trying.';
   if (!ready()) return 'Loading the live scores';
   if (s.champ) return esc(tname(s.champ)) + (s.left ? ' have clinched the cup' : ' win the cup');
   if (s.tied) return 'Level at 40. One singles match decides it.';
@@ -89,6 +123,7 @@ function story(s, D) {
   const t = s.a > s.b ? 'a' : 'b';
   return `${esc(tname(t))} lead by ${Math.abs(s.a - s.b)} and need ${41 - s[t]} more`;
 }
+const who = () => !ready() ? '' : `<div class="row who-am"><span class="dim">${late ? 'Connection lost. Showing the last scores received and trying again.' : esc(note)}</span>${practice ? '' : me ? '<button class="btn" id="out" data-act="signout">Sign out</button>' : '<button class="btn" id="in" data-go="signin">Scorer sign in</button>'}</div>`;
 const V = {
   board(D) {
     const s = R.standing(D), live = [...R.MATCHES, R.DECIDER].filter(m => (D[m.id] || {}).status === 'live');
@@ -103,25 +138,26 @@ const V = {
       return `<div class="rd"><span><b>${r === 5 ? 'Final' : 'Round ' + r}</b><br><span class="dim">${r} each</span></span><div class="pips">${pips}</div><span><span class="at">${a}</span> – <span class="bt">${b}</span></span></div>`;
     }).join('');
     return `<div class="table"><section class="half a"><h2>${esc(tname('a'))}</h2><div class="num">${s.a}</div></section><section class="half b"><h2>${esc(tname('b'))}</h2><div class="num">${s.b}</div></section><div class="net"></div>${bits}<h1>Delaware Table Tennis Cup</h1><p class="say ${s.champ ? 'win' : ''}">${story(s, D)}</p></div>
-    <div class="wrap">${note && ready() ? `<p class="dim">${esc(note)}</p>` : ''}
+    <div class="wrap">${who()}
     ${s.tied ? `<section><h2>The decider</h2><div class="list" style="margin-top:14px">${card(R.DECIDER, D)}</div></section>` : ''}
     ${live.some(m => m.round < 6) ? `<section><h2>On the tables</h2><div class="list" style="margin-top:14px">${live.filter(m => m.round < 6).map(m => card(m, D)).join('')}</div></section>` : ''}
     <section class="race"><div role="img" aria-label="${s.a} to ${s.b} of 80 points"><i class="a" style="width:${s.a / .8}%"></i><i class="b" style="width:${s.b / .8}%"></i><b></b></div><p class="dim">Pass the middle line to win. ${s.left} of 80 points still to play for.</p></section>
     <section class="rounds"><h2>Round by round</h2>${rows}</section>
     ${done.length ? `<section><h2>Latest results</h2><div class="list" style="margin-top:14px">${done.map(m => card(m, D)).join('')}</div></section>` : ''}
-    ${next.length && ready() ? `<section><h2>Up next</h2><div class="list" style="margin-top:14px">${next.map(m => card(m, D)).join('')}</div></section>` : ''}</div>`;
+    ${next.length && ready() ? `<section><h2>Up next</h2><div class="list" style="margin-top:14px">${next.map(m => card(m, D)).join('')}</div></section>` : ''}</div>
+    <figure class="mem"><img src="memories.jpg" width="1400" height="1050" loading="lazy" alt="Cartoon of the group around a table tennis table with four gold trophies"><figcaption><h2>Memories</h2><p>The crew, the table and the trophies.</p></figcaption></figure>`;
   },
   round(D, n) {
     const s = R.standing(D), cur = (R.MATCHES.find(m => !R.winner(D[m.id])) || { round: 5 }).round; n = +n || cur;
     const early = R.MATCHES.filter(m => m.round < 5), begun = early.some(m => (D[m.id] || {}).status), has = early.some(m => D[m.id]);
-    return `<div class="wrap" style="gap:22px"><div class="pick">${[1, 2, 3, 4, 5].map(r => `<a href="#round-${r}" ${r === n ? 'aria-current="page"' : ''}>${r === 5 ? 'Final' : 'R' + r}</a>`).join('')}</div>
+    return `<div class="wrap" style="gap:22px"><div class="pick">${[1, 2, 3, 4, 5].map(r => `<a href="#round-${r}" ${r === n ? 'aria-current="page"' : ''}>${r === 5 ? 'Final' : 'R' + r}</a>`).join('')}</div>${who()}
     <div><h2>${n === 5 ? 'Championship round' : 'Round ' + n}</h2><p class="dim">${n} ${n === 1 ? 'point' : 'points'} for every match win.${n === 5 ? ' Singles players cannot play doubles here, so all six play once.' : ''}</p></div>
     ${canWrite && n < 5 && !begun ? `<div class="row"><button class="btn" id="draw" data-act="draw"${off()}>${armed === 'draw' ? 'Tap again to replace lineups' : has ? 'Redraw rounds 1 to 4' : 'Draw rounds 1 to 4 for me'}</button><span class="dim">Random and always within the rules.</span></div>` : ''}
     ${['s', 'd'].map(k => `<section><h3>${k === 's' ? 'Singles' : 'Doubles'}</h3><div class="list" style="margin-top:10px">${R.MATCHES.filter(m => m.round === n && m.kind === k).map(m => card(m, D)).join('')}</div></section>`).join('')}
     ${n === 5 && s.tied ? `<section><h3>Tie-breaker</h3><div class="list" style="margin-top:10px">${card(R.DECIDER, D)}</div></section>` : ''}</div>`;
   },
   teams() {
-    return `<div class="wrap"><div><h2>Teams</h2><p class="dim">Six players a side. Names save when you leave the box and update everywhere.</p></div><div class="two">${['a', 'b'].map(t => `<section class="team ${t}"><label>Team<input id="tn-${t}" data-team="${t}" maxlength="24" autocomplete="off" placeholder="Team ${COLOR[t]}" value="${esc(team(t).name || '')}"${off()}></label>${[0, 1, 2, 3, 4, 5].map(i => `<label>Player ${i + 1}<input id="p-${t}${i}" data-team="${t}" data-i="${i}" maxlength="24" autocomplete="off" placeholder="${COLOR[t]} ${i + 1}" value="${esc((team(t).players || [])[i] || '')}"${off()}></label>`).join('')}</section>`).join('')}</div>${canWrite ? `<div class="row"><button class="btn" id="reset" data-act="reset"${off()}>${armed === 'reset' ? 'Tap again to erase every lineup and score' : 'Start a new cup'}</button><span class="dim">Keeps the teams.</span></div>` : ''}</div>`;
+    return `<div class="wrap"><div><h2>Teams</h2><p class="dim">Six players a side.${canWrite ? ' Names save when you leave the box and update everywhere.' : ''}</p></div><div class="two">${['a', 'b'].map(t => `<section class="team ${t}"><label>Team<input id="tn-${t}" data-team="${t}" maxlength="24" autocomplete="off" placeholder="Team ${COLOR[t]}" value="${esc(team(t).name || '')}"${off()}></label>${[0, 1, 2, 3, 4, 5].map(i => `<label>Player ${i + 1}<input id="p-${t}${i}" data-team="${t}" data-i="${i}" maxlength="24" autocomplete="off" placeholder="${COLOR[t]} ${i + 1}" value="${esc((team(t).players || [])[i] || '')}"${off()}></label>`).join('')}</section>`).join('')}</div>${canWrite ? `<div class="row"><button class="btn" id="reset" data-act="reset"${off()}>${armed === 'reset' ? 'Tap again to erase every lineup and score' : 'Start a new cup'}</button><span class="dim">Keeps the teams.</span></div>` : ''}</div>`;
   },
   players(D) {
     const rows = R.players(D), top = rows[0];
@@ -136,6 +172,8 @@ const V = {
   }
 };
 
+let login = 'red1';
+const SIGNIN = () => `<div class="sheet" role="dialog" aria-label="Scorer sign in"><form id="login"><div><h2>Scorer sign in</h2><p class="dim">Two scorers from each team can update scores. Everyone else can watch without signing in.</p></div><div class="chips" style="margin:0">${Object.entries(SCORERS).map(([k, [t, n]]) => `<button type="button" class="${t}" id="who-${k}" data-act="who" data-k="${k}" aria-pressed="${k === login}">${COLOR[t]} scorer ${n}</button>`).join('')}</div><label class="pw"><b>Password</b><input id="pw" type="password" autocomplete="current-password" maxlength="72" required></label><div class="row"><button class="btn main" id="enter">Sign in</button><button type="button" class="btn" id="back" data-go="back">Cancel</button></div></form></div>`;
 const O = {   // full-screen steps for one match
   lineup(D, m) {
     const d = D[m.id] || {};
@@ -178,16 +216,19 @@ function draw() {
   const [tab, targ] = lastTab.split('-');
   paint('view', V[tab](D, targ));
   paint('nav', TABS.map(([k, l]) => `<a href="#${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}</a>`).join(''));
-  paint('over', m && ready() ? O[name](D, m) : '');
-  document.body.style.overflow = m ? 'hidden' : '';
+  const signin = name === 'signin' && !me && !practice;
+  paint('over', signin ? SIGNIN() : m && ready() && canWrite ? O[name](D, m) : '');
+  document.body.style.overflow = $('over').innerHTML ? 'hidden' : '';
 }
 let lastHash = '';
-function route() { armed = ''; if (document.activeElement) document.activeElement.blur(); draw(); const h = location.hash; if (V[h.slice(1).split('-')[0]] && lastHash && !O[lastHash.slice(1).split('-')[0]]) scrollTo(0, 0); lastHash = h || '#board'; }
+function route() { armed = ''; shown.over = null; if (document.activeElement) document.activeElement.blur(); draw(); const h = location.hash; if (V[h.slice(1).split('-')[0]] && lastHash && !O[lastHash.slice(1).split('-')[0]]) scrollTo(0, 0); lastHash = h || '#board'; }
 addEventListener('hashchange', route);
 const go = h => { location.hash = h; };
 function twice(k) { if (armed === k) { armed = ''; return true; } armed = k; draw(); setTimeout(() => { if (armed === k) { armed = ''; draw(); } }, 4000); return false; }
 
 const ACT = {
+  who(m, d, e) { login = e.k; for (const k in SCORERS) $('who-' + k).setAttribute('aria-pressed', k === login); $('pw').focus(); },
+  signout() { setMe(null); draw(); },
   pick(m, d, e) { const t = e.t, i = +e.i, p = d[t] || [], D = matches();
     const sw = !p.includes(i) && R.blocked(D, t, m, i, []) && R.swap(D, t, m, i);
     if (sw) { put('matches/' + sw.id, { ...D[sw.id], [t]: p }); toast(pname(t, p[0]) + ' moves to ' + title(sw) + '.'); }
@@ -225,6 +266,16 @@ document.addEventListener('change', ev => {
   const v = ev.target.value.trim(), cur = team(t), players = Array.from({ length: 6 }, (_, k) => (cur.players || [])[k] || '');
   if (i !== undefined) players[+i] = v;
   put('teams/' + t, { name: i === undefined ? v : cur.name || '', players });
+});
+document.addEventListener('submit', async ev => {
+  ev.preventDefault(); if (ev.target.id !== 'login') return;
+  const b = $('enter'), name = login; b.disabled = true;
+  try {
+    const x = await api('rpc/lctt_login', { p_name: name, p_password: $('pw').value });
+    if (x.token) { setMe({ name, token: x.token }); toast('Signed in. You can update scores now.'); return go(lastTab); }
+    toast(x.error === 'wait' ? 'Too many wrong tries. Wait a minute and try again.' : 'That password is not right for this scorer.');
+  } catch { toast('Could not reach the server. Try again.'); }
+  b.disabled = false;
 });
 document.addEventListener('focusout', () => setTimeout(draw));
 route(); connect();

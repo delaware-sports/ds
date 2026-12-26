@@ -7,7 +7,7 @@ window.Poster = (() => {
   // p: { label, title, year, when, time, was, place, note, stats:[[number,word]], rule, link, trophies, off }
   return async function (p) {
     try { await Promise.race([Promise.all(['800 90' + HEAD, '700 40' + BODY].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 2500))]); } catch {}
-    const [crew, cups] = await Promise.all([load('memories.jpg'), p.trophies ? load('trophies.jpg') : null]);
+    const [scene, cups] = await Promise.all([load('smash.jpg'), p.trophies ? load('trophies.jpg') : null]);
     const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
     const box = (col, l, t, w, h, r = 0) => { x.fillStyle = col; x.beginPath(); x.roundRect(l, t, w, h, r); x.fill(); };
     // Text that shrinks, then wraps, until it fits. Returns the y below it.
@@ -25,14 +25,15 @@ window.Poster = (() => {
     const cover = (im, t, h, fy) => { const s = W / im.width, sh = h / s, sy = Math.max(0, Math.min(im.height - sh, im.height * fy)); x.drawImage(im, 0, sy, im.width, sh, 0, t, W, h); };
 
     box(RED, 0, 0, W / 2, H); box(BLUE, W / 2, 0, W / 2, H);
-    if (crew) { if (p.off) x.filter = 'grayscale(1)'; cover(crew, 0, 540, .06); x.filter = 'none'; }
+    if (scene) { cover(scene, 0, 540, 0); x.save(); x.translate(W / 2, 128); x.rotate(-.06); text('Smash!', 0, -44, 230, 96, { c: RED }); x.restore(); }
+    if (p.off) { x.fillStyle = 'rgba(23,19,26,.62)'; x.fillRect(0, 0, W, 540); }
     // name plate
     box(INK, 0, 520, W, 250); box('#fff', 0, 514, W, 8);
     text(p.title, W / 2 - (p.year ? 120 : 0), 566, p.year ? 740 : 980, 158, { min: 50 });
     if (p.year) { box(BALL, 838, 572, 200, 130, 14); x.textBaseline = 'middle'; x.textAlign = 'center'; x.fillStyle = INK; x.font = '800 92' + HEAD; x.fillText(p.year, 938, 642, 176); }
     text(p.rule, W / 2, 718, 1000, 34, { body: 1, w: 600, min: 22 });
     // label, tilted like a sticker
-    x.save(); x.translate(300, 474); x.rotate(-.05); box(p.off ? '#fff' : BALL, -262, -52, 524, 104, 12); text(p.label, 0, -34, 480, 74, { c: INK }); x.restore();
+    x.save(); x.translate(300, 498); x.rotate(-.05); box(p.off ? '#fff' : BALL, -262, -52, 524, 104, 12); text(p.label, 0, -34, 480, 74, { c: INK }); x.restore();
     // when | where
     const L = W / 4, R = W * 3 / 4, cw = 490, top = 800, net = 1096;
     let y = text('When', L, top, cw, 32, { body: 1, w: 700 }); y = text(p.when, L, y + 6, cw, 62, { lines: 2, min: 34, strike: p.off });

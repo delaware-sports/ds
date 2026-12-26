@@ -121,7 +121,10 @@ const D8 = { weekday: 'long', month: 'long', day: 'numeric' }, HM = { hour: 'num
 const day = t => new Date(t).toLocaleDateString('en-US', D8), clock = t => new Date(t).toLocaleTimeString('en-US', HM);
 const until = t => { const f = x => { const d = new Date(x); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); }, n = Math.round((f(t) - f(Date.now())) / 864e5); return n < 0 ? '' : n === 0 ? 'today' : n === 1 ? 'tomorrow' : 'in ' + n + ' days'; };
 const ends = c => c.start + (c.hours || 4) * 36e5, ahead = c => c.start && ends(c) > Date.now();
-const link = k => location.origin + location.pathname + '#cup-' + k;
+// Short links: #2027 opens that year's tournament; #cup-<id> still works, and is used if a year has two.
+const ofYear = y => { const all = cups(), l = liveId(), hit = k => all[k] && String(all[k].year) === y; if (hit(l)) return l; const k = Object.keys(all).find(hit); if (k) return k;
+  for (const p of every()) if (p.startsWith('cups/') && String((doc(p) || {}).year) === y) return p.slice(5); return ''; };
+const link = k => location.origin + location.pathname + '#' + (ofYear(String(cup(k).year)) === k ? cup(k).year : 'cup-' + k);
 
 /* ---------- invites, reminders and calendar ---------- */
 let card = null, pic = null, picNo = 0;                       // what the share screen is showing
@@ -248,7 +251,7 @@ function cupCard(k, c, live, edit) {
   const X = rulesOf(k), D = matches(k, X), s = X.standing(D), nm = t => (doc('c/' + k + '/teams/' + t) || {}).name || 'Team ' + COLOR[t];
   const b = (act, text, x = '') => `<button class="btn" id="${act}-${k}" data-act="${act}" data-id="${k}"${x}>${text}</button>`, sure = (a, t, u) => armed === a + k ? u : t;
   return `<article class="m ${k === live ? 'live' : ''}"><div class="top"><b>${k === live ? 'Live tournament' : s.champ ? 'Finished' : started(k) ? 'Under way' : 'Upcoming'}</b><span>${pl(X.last, 'round')}, ${pl(X.MATCHES.length, 'match')}</span></div><h3>${esc(label(c))}</h3><p>${c.start ? esc(day(c.start) + ', ' + clock(c.start)) : 'No date yet'}${c.place ? '<br>' + esc(c.place) : ''}</p>${started(k) ? `<p><b>${s.champ ? esc(nm(s.champ)) + ' won ' : ''}${s.champ === 'b' ? s.b + '–' + s.a : s.a + '–' + s.b}</b></p>` : ''}
-  <div class="row"><a class="btn" href="#cup-${k}">Open</a>${edit ? `<button class="btn main" id="ed-${k}" data-act="editcup" data-id="${k}">Edit</button>${c.start ? b('banner', 'Banner and reminders') : ''}${b('links', 'Captain codes')}` : ''}</div>${edit ? `<div class="row">${k === live ? '' : b('golive', 'Make live')}${started(k) ? b('wipe', sure('wipe', 'Clear scores', 'Tap again to clear')) : ''}${b('drop', sure('drop', 'Delete', 'Tap again to delete'))}</div>` : ''}</article>`;
+  <div class="acts"><a class="btn" href="#cup-${k}">Open</a>${edit ? `<button class="btn main" id="ed-${k}" data-act="editcup" data-id="${k}">Edit</button>${c.start ? b('banner', 'Banner') : ''}${b('links', 'Captain codes')}${k === live ? '' : b('golive', 'Make live')}${started(k) ? b('wipe', sure('wipe', 'Clear scores', 'Tap again to clear')) : ''}${b('drop', sure('drop', 'Delete', 'Tap again to delete'))}` : ''}</div></article>`;
 }
 
 let boss = false;                                              // showing the admin password box
@@ -354,11 +357,12 @@ function paint(id, html) {
 }
 const TABS = [['board', 'Scores'], ['round', 'Matches'], ['teams', 'Teams'], ['players', 'MVP'], ['rules', 'Rules']];
 function draw() {
-  const [name, arg] = (location.hash.slice(1) || 'board').split('-'); 
+  let [name, arg] = (location.hash.slice(1) || 'board').split('-');
+  if (/^\d{4}$/.test(name)) { arg = loaded && ofYear(name); name = arg ? 'cup' : 'board'; if (arg) lastTab = 'cup-' + arg; }
   if (name === 'cup' && arg) { view = arg; }
   sync(); try { view ? sessionStorage.setItem('lctt_view', view) : sessionStorage.removeItem('lctt_view'); } catch {}
   const D = matches(), m = O[name] && R.find(arg);
-  if (V[name]) lastTab = location.hash.slice(1) || 'board';
+  if (V[name] && !/^#\d{4}$/.test(location.hash)) lastTab = location.hash.slice(1) || 'board';
   const [tab, targ] = lastTab.split('-');
   const none = ready() && !liveId() && !(doc('cups/' + id()) || {}).gone && !['admin', 'cups'].includes(tab);
   paint('view', none ? V.none() : V[tab](D, targ));
@@ -368,7 +372,7 @@ function draw() {
   if (ready()) document.title = label(cup()).trim();
 }
 let lastHash = '';
-function route() { armed = ''; boss = false; if (location.hash !== '#settings1') F = null; shown.over = null; if (document.activeElement) document.activeElement.blur(); draw(); const h = location.hash; if (V[h.slice(1).split('-')[0]] && lastHash && !O[lastHash.slice(1).split('-')[0]]) scrollTo(0, 0); lastHash = h || '#board'; }
+function route() { armed = ''; boss = false; if (location.hash !== '#settings1') F = null; shown.over = null; if (document.activeElement) document.activeElement.blur(); draw(); const h = location.hash; if ((V[h.slice(1).split('-')[0]] || /^#\d{4}$/.test(h)) && lastHash && !O[lastHash.slice(1).split('-')[0]]) scrollTo(0, 0); lastHash = h || '#board'; }
 addEventListener('hashchange', route);
 const go = h => { location.hash = h; };
 function twice(k) { if (armed === k) { armed = ''; return true; } armed = k; draw(); setTimeout(() => { if (armed === k) { armed = ''; draw(); } }, 4000); return false; }

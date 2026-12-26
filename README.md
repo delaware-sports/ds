@@ -6,7 +6,7 @@ Live scoring for a yearly Laver Cup style team event. The standard format is 2 t
 - **Matches**: lineups checked against the rules, a one-tap legal draw for rounds 1 to 4, and a full-screen umpire view with undo and serve tracking
 - **Teams**, **MVP** and **Rules**
 - **Admin**: create, edit, delete and switch tournaments; set name, year, date, venue and the whole format
-- **Sharing**: a link per tournament (`#cup-<id>`), calendar file with reminders, and one-page pictures for invites, reminders, new dates and cancellations
+- **Sharing**: a link per tournament (`#2027`), calendar file with reminders, and one-page pictures for invites, reminders, new dates and cancellations
 
 ## Files
 
@@ -18,6 +18,7 @@ Live scoring for a yearly Laver Cup style team event. The standard format is 2 t
 | `index.html` | Page shell and styles |
 | `config.js` | Supabase address and public key |
 | `supabase/setup.sql` | Tables, security rules and the admin login |
+| `smash.jpg` | Cartoon scene on the shareable pictures |
 | `memories.jpg` | Cartoon group picture on the Scores page |
 | `trophies.jpg` | This year's trophies on the Scores page |
 | `tests/` | Rules tests: `node --test tests/*.test.js` |

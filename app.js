@@ -9,14 +9,13 @@ const ready = () => loaded;
 const doc = path => path in mine ? mine[path] : server[path];
 
 /* ---------- tournaments: cups/<id> holds the settings, c/<id>/... its teams and matches ---------- */
-const FIRST = '2027', NAME = 'Delaware Smash';
+const NAME = 'Delaware Smash';
 const every = () => new Set([...Object.keys(server), ...Object.keys(mine)]);
 function cups() {
   const o = {}; for (const k of every()) if (k.startsWith('cups/')) { const d = doc(k); if (d && !d.gone) o[k.slice(5)] = d; }
-  if (!doc('cups/' + FIRST)) o[FIRST] = { name: NAME, year: 2027 };
   return o;
 }
-function liveId() { const all = cups(), c = (doc('settings/app') || {}).current; return all[c] ? c : all[FIRST] ? FIRST : Object.keys(all).sort((a, b) => all[b].year - all[a].year)[0]; }
+function liveId() { const all = cups(), c = (doc('settings/app') || {}).current; return all[c] ? c : Object.keys(all).sort((a, b) => all[b].year - all[a].year)[0] || ''; }
 let view = null; try { view = sessionStorage.getItem('lctt_view'); } catch {}
 const id = () => view || liveId();
 const cup = (k = id()) => cups()[k] || doc('cups/' + k) || {};
@@ -27,7 +26,7 @@ const at = p => 'c/' + id() + '/' + p;
 const matches = (k = id(), X = R) => { const o = {}; for (const m of X.ALL) { const d = doc('c/' + k + '/matches/' + m.id); if (d) o[m.id] = d; } return o; };
 const started = k => { for (const p of every()) if (p.startsWith('c/' + k + '/matches/') && (doc(p) || {}).status) return true; return false; };
 const signed = () => practice || !!me, admin = () => practice || !!me && me.name === 'admin';
-function sync() { if (view && loaded && view === liveId()) view = null; R = rulesOf(id()); canWrite = signed() && (admin() || id() === liveId()) && !!cups()[id()]; }
+function sync() { if (view === 'live' || (view && loaded && view === liveId())) view = null; R = rulesOf(id()); canWrite = signed() && (admin() || id() === liveId()) && !!cups()[id()]; }
 
 function put(path, data) { if (!ready() || !canWrite) return toast(ready() ? 'Sign in as a scorer to change this.' : 'Still connecting.'); save(path, data); }
 function save(path, data) { mine[path] = data; draw(); send(); }
@@ -176,13 +175,14 @@ function story(s, D) {
   const t = s.a > s.b ? 'a' : 'b';
   return `${esc(tname(t))} lead by ${Math.abs(s.a - s.b)} and need ${R.need - s[t]} more`;
 }
-const who = () => !ready() ? '' : `${view ? `<div class="row who-am"><b>${id() in cups() ? 'You are viewing ' + esc(label(cup())) + ', not the live tournament.' : ''}</b><a class="btn" href="#cup-${liveId()}">Go to the live one</a></div>` : ''}<div class="row who-am"><span class="dim">${late ? 'Connection lost. Showing the last scores received and trying again.' : esc(note)}</span><span class="row">${admin() ? '<button class="btn main" id="adm" data-go="admin">Admin</button>' : ''}${practice ? '' : me ? '<button class="btn" id="out" data-act="signout">Sign out</button>' : '<button class="btn" id="in" data-go="signin">Scorer sign in</button>'}</span></div>`;
+const who = () => !ready() ? '' : `${view ? `<div class="row who-am"><b>${id() in cups() ? 'You are viewing ' + esc(label(cup())) + ', not the live tournament.' : ''}</b><a class="btn" href="#cup-live">Go to the live one</a></div>` : ''}<div class="row who-am"><span class="dim">${late ? 'Connection lost. Showing the last scores received and trying again.' : esc(note)}</span><span class="row">${admin() ? '<button class="btn main" id="adm" data-go="admin">Admin</button>' : ''}${practice ? '' : me ? '<button class="btn" id="out" data-act="signout">Sign out</button>' : '<button class="btn" id="in" data-go="signin">Sign in</button>'}</span></div>`;
 const save8 = c => !ahead(c) ? '' : `<section><h2>Save the date</h2><p>${esc(day(c.start))}, ${esc(clock(c.start))}${c.place ? '<br>' + esc(c.place) : ''}${c.note ? '<br><span class="dim">' + esc(c.note) + '</span>' : ''}</p><div class="row" style="margin-top:12px"><button class="btn main" id="ics" data-act="ics">Add to my calendar</button><a class="btn" href="${esc(gcal(id(), c))}" target="_blank" rel="noopener">Google Calendar</a><button class="btn" id="inv" data-act="invite">Share the invite</button></div><p class="dim" style="margin-top:8px">Add to my calendar also sets reminders for a week, a day and two hours before.</p></section>`;
 const V = {
+  none() { return `<div class="table"><section class="half a"></section><section class="half b"></section><div class="net"></div><h1>${NAME}</h1><p class="say">${admin() ? 'Create the tournament to get started' : 'The next tournament will show up here'}</p></div><div class="wrap">${admin() ? '<div class="row"><button class="btn main" id="new" data-act="newcup">Create a tournament</button></div>' : ''}${who()}</div>`; },
   cup(D) { return V.board(D); },
   board(D) {
     const gone = doc('cups/' + id());
-    if (ready() && gone && gone.gone) return `<div class="wrap"><h2>${esc(label(gone))} was cancelled</h2><p>${gone.start ? 'It was planned for ' + esc(day(gone.start)) + '. ' : ''}It will not take place.</p><p><a class="btn" href="#cup-${liveId()}">Go to the live tournament</a></p></div>`;
+    if (ready() && gone && gone.gone) return `<div class="wrap"><h2>${esc(label(gone))} was cancelled</h2><p>${gone.start ? 'It was planned for ' + esc(day(gone.start)) + '. ' : ''}It will not take place.</p><p><a class="btn" href="#cup-live">Go to the live tournament</a></p></div>`;
     const c = cup(), s = R.standing(D), live = R.ALL.filter(m => (D[m.id] || {}).status === 'live');
     const done = R.MATCHES.filter(m => R.winner(D[m.id])).sort((x, y) => (D[y.id].at || 0) - (D[x.id].at || 0)).slice(0, 4);
     const round = (R.MATCHES.find(m => !R.winner(D[m.id])) || { round: R.last }).round;
@@ -236,14 +236,14 @@ const V = {
   admin() {
     if (!admin()) return `<div class="wrap"><h2>Admin</h2><p>Sign in with the admin password to create and change tournaments.</p><p><button class="btn main" id="in" data-go="signin">Sign in</button></p></div>`;
     const all = cups(), live = liveId();
-    return `<div class="wrap"><div><h2>Admin</h2><p class="dim">The live tournament is the one everybody sees first. Scorers can only update that one.</p></div><div class="row"><button class="btn main" id="new" data-act="newcup">Create a tournament</button></div><div class="list">${Object.keys(all).sort((a, b) => (b === live) - (a === live) || all[b].year - all[a].year).map(k => cupCard(k, all[k], live, true)).join('')}</div></div>`;
+    return `<div class="wrap"><div><h2>Admin</h2><p class="dim">The live tournament is the one everybody sees first. Scorers can only update that one.${live ? '' : ' Start by creating one: the banner, link and reminders come right after.'}</p></div><div class="row"><button class="btn main" id="new" data-act="newcup">Create a tournament</button></div><div class="list">${Object.keys(all).sort((a, b) => (b === live) - (a === live) || all[b].year - all[a].year).map(k => cupCard(k, all[k], live, true)).join('')}</div></div>`;
   }
 };
 function cupCard(k, c, live, edit) {
-  const X = rulesOf(k), D = matches(k, X), s = X.standing(D), nm = t => (doc('c/' + k + '/teams/' + t) || {}).name || 'Team ' + COLOR[t], only = Object.keys(cups()).length < 2;
+  const X = rulesOf(k), D = matches(k, X), s = X.standing(D), nm = t => (doc('c/' + k + '/teams/' + t) || {}).name || 'Team ' + COLOR[t];
   const b = (act, text, x = '') => `<button class="btn" id="${act}-${k}" data-act="${act}" data-id="${k}"${x}>${text}</button>`, sure = (a, t, u) => armed === a + k ? u : t;
   return `<article class="m ${k === live ? 'live' : ''}"><div class="top"><b>${k === live ? 'Live tournament' : s.champ ? 'Finished' : started(k) ? 'Under way' : 'Upcoming'}</b><span>${pl(X.last, 'round')}, ${pl(X.MATCHES.length, 'match')}</span></div><h3>${esc(label(c))}</h3><p>${c.start ? esc(day(c.start) + ', ' + clock(c.start)) : 'No date yet'}${c.place ? '<br>' + esc(c.place) : ''}</p>${started(k) ? `<p><b>${s.champ ? esc(nm(s.champ)) + ' won ' : ''}${s.champ === 'b' ? s.b + '–' + s.a : s.a + '–' + s.b}</b></p>` : ''}
-  <div class="row"><a class="btn" href="#cup-${k}">Open</a>${edit ? `<button class="btn main" id="ed-${k}" data-act="editcup" data-id="${k}">Edit</button>${b('banner', 'Banner')}` : ''}</div>${edit ? `<div class="row">${k === live ? '' : b('golive', 'Make live')}${started(k) ? b('wipe', sure('wipe', 'Clear scores', 'Tap again to clear')) : ''}${only ? '' : b('drop', sure('drop', 'Delete', 'Tap again to delete'))}</div>` : ''}</article>`;
+  <div class="row"><a class="btn" href="#cup-${k}">Open</a>${edit ? `<button class="btn main" id="ed-${k}" data-act="editcup" data-id="${k}">Edit</button>${c.start ? b('banner', 'Banner and reminders') : ''}` : ''}</div>${edit ? `<div class="row">${k === live ? '' : b('golive', 'Make live')}${started(k) ? b('wipe', sure('wipe', 'Clear scores', 'Tap again to clear')) : ''}${b('drop', sure('drop', 'Delete', 'Tap again to delete'))}</div>` : ''}</article>`;
 }
 
 let login = 'red1';
@@ -263,15 +263,22 @@ function FORM() {
   <div class="row"><button class="btn" id="addr" data-act="addround"${f.rounds.length > 7 ? ' disabled' : dis}>Add a round</button><button class="btn" id="std" data-act="standard"${dis}>Standard format</button></div>
   <div class="grid"><label>Players per team${sel('n', f.n, upTo(2, 10), dis)}</label><label>Most singles per player${sel('max', f.max, [[0, 'No limit'], ...upTo(1, 9)], dis)}</label><label>Repeat doubles pairs${sel('pairs', f.pairs ? 1 : 0, [[1, 'Not allowed'], [0, 'Allowed']], dis)}</label><label>Last round is a championship round${sel('final', f.final ? 1 : 0, yesno, dis)}</label><label>Game to${sel('to', f.to, [7, 11, 15, 21, 25, 31], dis)}</label><label>Win by${sel('by', f.by, [1, 2], dis)}</label><label>Serve changes every${sel('serve', f.serve, [[1, '1 point'], [2, '2 points'], [5, '5 points']], dis)}</label><label>If the cup is tied${sel('decider', f.decider ? 1 : 0, [[1, 'Deciding singles'], [0, 'Share the cup']], dis)}</label></div>
   <p class="sum${bad.length ? ' bad' : ''}">${bad.length ? bad.map(esc).join('<br>') : `${pl(X.MATCHES.length, 'match')}, ${pl(X.total, 'point')}. ${X.need} wins the cup.`}</p>
-  ${F.id ? '' : `<div class="grid"><label>Teams and players${sel('copy', F.copy, [[1, 'Copy from ' + esc(label(cup()))], [0, 'Start empty']])}</label><label>Make it the live tournament${sel('live', F.live, [[0, 'Not yet'], [1, 'Yes, now']])}</label></div>`}
+  ${F.id || F.first ? '' : `<div class="grid"><label>Teams and players${sel('copy', F.copy, [[1, 'Copy from ' + esc(label(cup()))], [0, 'Start empty']])}</label><label>Make it the live tournament${sel('live', F.live, [[0, 'Not yet'], [1, 'Yes, now']])}</label></div>`}
   <div class="row"><button class="btn main" id="savecup" data-act="savecup"${bad.length ? ' disabled' : ''}>${F.id ? 'Save changes' : 'Create tournament'}</button><button class="btn" id="back" data-go="back">Cancel</button></div></div></div>`;
+}
+// When to send reminders, for the admin; players' calendars remind them by themselves.
+function PLAN({ id: k, cup: c, fresh }) {
+  const back = n => { const d = new Date(c.start); d.setDate(d.getDate() - n); return d.getTime(); };
+  const rows = [[7, 'One week before'], [1, 'The day before'], [0, 'That morning']].filter(([n]) => !n || back(n) > Date.now());
+  return `<section><h3>Reminders</h3><p>Players who tap Add to my calendar on the tournament page are reminded a week, a day and two hours before. For the group chat, send the Reminder picture on:</p><ul>${rows.map(([n, w]) => `<li><b>${w}:</b> ${esc(day(back(n)))}</li>`).join('')}</ul></section>
+  ${fresh && admin() ? `<section><h3>Next</h3><p>Enter both teams, then draw the lineups in Matches.</p><p style="margin-top:10px"><button class="btn" id="toteams" data-act="toteams" data-id="${k}">Enter the teams</button></p></section>` : ''}`;
 }
 function POSTER() {
   const wa = 'https://wa.me/?text=' + encodeURIComponent(message()), fixed = card.kind === 'cancelled';
-  return `<div class="sheet" role="dialog" aria-label="Share"><div><h2>${fixed ? 'Tell everyone it is off' : 'Share with the group'}</h2>${fixed ? '' : `<div class="pick">${['invite', 'reminder', ...(card.was || card.cup.was || card.kind === 'moved' ? ['moved'] : [])].map(k => `<button class="btn ${k === card.kind ? 'main' : ''}" id="k-${k}" data-act="kind" data-k="${k}" aria-pressed="${k === card.kind}">${k === 'invite' ? 'Invite' : k === 'reminder' ? 'Reminder' : 'New date'}</button>`).join('')}</div>`}
+  return `<div class="sheet" role="dialog" aria-label="Share"><div><h2>${fixed ? 'Tell everyone it is off' : card.fresh ? esc(label(card.cup)) + ' is ready' : 'Share with the group'}</h2>${card.fresh ? '<p>Send the banner to your group now. The reminders and team setup are below it.</p>' : ''}${fixed ? '' : `<div class="pick">${['invite', 'reminder', ...(card.was || card.cup.was || card.kind === 'moved' ? ['moved'] : [])].map(k => `<button class="btn ${k === card.kind ? 'main' : ''}" id="k-${k}" data-act="kind" data-k="${k}" aria-pressed="${k === card.kind}">${k === 'invite' ? 'Invite' : k === 'reminder' ? 'Reminder' : 'New date'}</button>`).join('')}</div>`}
   ${pic ? `<img class="pic" src="${pic.url}" width="1080" height="1680" alt="${esc(message())}">` : '<p>Making the picture</p>'}
   <div class="row"><button class="btn main" id="shp" data-act="sharepic"${pic ? '' : ' disabled'}>Share the picture</button><button class="btn" id="svp" data-act="savepic"${pic ? '' : ' disabled'}>Save it</button><a class="btn" href="${esc(wa)}" target="_blank" rel="noopener">Text on WhatsApp</a><button class="btn" id="cpy" data-act="copymsg">Copy the text</button></div>
-  <p class="msg">${esc(message())}</p><div class="row"><button class="btn" id="back" data-go="back">Done</button></div></div></div>`;
+  <p class="msg">${esc(message())}</p>${fixed || !ahead(card.cup) ? '' : PLAN(card)}<div class="row"><button class="btn" id="back" data-go="back">Done</button></div></div></div>`;
 }
 const O = {   // full-screen steps for one match
   lineup(D, m) {
@@ -316,11 +323,12 @@ function draw() {
   const D = matches(), m = O[name] && R.find(arg);
   if (V[name]) lastTab = location.hash.slice(1) || 'board';
   const [tab, targ] = lastTab.split('-');
-  paint('view', V[tab](D, targ));
+  const none = ready() && !liveId() && !(doc('cups/' + id()) || {}).gone && !['admin', 'cups'].includes(tab);
+  paint('view', none ? V.none() : V[tab](D, targ));
   paint('nav', TABS.map(([k, l]) => `<a href="#${k}" ${k === (tab === 'cup' ? 'board' : tab) ? 'aria-current="page"' : ''}>${l}</a>`).join(''));
   paint('over', name === 'signin' && !me && !practice ? SIGNIN() : name === 'settings1' && F && admin() ? FORM() : name === 'poster' && card ? POSTER() : m && ready() && canWrite ? O[name](D, m) : '');
   document.body.style.overflow = $('over').innerHTML ? 'hidden' : '';
-  if (ready()) document.title = label(cup());
+  if (ready()) document.title = label(cup()).trim();
 }
 let lastHash = '';
 function route() { armed = ''; if (location.hash !== '#settings1') F = null; login = 'red1'; shown.over = null; if (document.activeElement) document.activeElement.blur(); draw(); const h = location.hash; if (V[h.slice(1).split('-')[0]] && lastHash && !O[lastHash.slice(1).split('-')[0]]) scrollTo(0, 0); lastHash = h || '#board'; }
@@ -356,6 +364,7 @@ const ACT = {
   clear(m, d) { if (twice('clear')) { put(at('matches/' + m.id), { a: d.a, b: d.b }); go(lastTab); } },
   draw() { const D = matches(); if (R.MATCHES.some(m => R.early(m) && D[m.id] && (D[m.id].a || D[m.id].b)) && !twice('draw')) return; armed = ''; const x = R.draw(); for (const id in x) put(at('matches/' + id), x[id]); toast('The lineups are set.'); },
   ics() { const c = cup(), u = URL.createObjectURL(new Blob([ics(id(), c)], { type: 'text/calendar' })); download(u, label(c).replace(/[^\w ]+/g, '').trim().replace(/\s+/g, '-') + '.ics'); toast('Open the downloaded file to add it with its reminders.'); setTimeout(() => URL.revokeObjectURL(u), 60000); },
+  toteams(m, d, e) { view = e.id; go('teams'); },
   invite() { share('invite', id(), cup()); },
   banner(m, d, e) { share('invite', e.id, cup(e.id)); },
   kind(m, d, e) { card.kind = e.k; card.was = e.k === 'moved' ? card.cup.was || card.was : 0; paintCard(); },
@@ -368,8 +377,8 @@ const ACT = {
   async copymsg() { try { await navigator.clipboard.writeText(message()); toast('Copied.'); } catch { toast('Could not copy. Press and hold the text instead.'); } },
 
   newcup() {
-    const all = cups(), y = Math.max(...Object.values(all).map(c => +c.year || 0)) + 1, k = liveId(), X = rulesOf(k);
-    view = null; F = { id: '', name: NAME, year: y, date: '', time: '', hours: 4, place: cup(k).place || '', note: '', f: Rules.clean(cup(k).format), copy: 1, live: X.standing(matches(k, X)).champ ? 1 : 0 }; go('settings1');
+    const all = Object.values(cups()), k = liveId(), X = rulesOf(k), y = all.length ? Math.max(...all.map(c => +c.year || 0)) + 1 : new Date(Date.now() + 45 * 864e5).getFullYear();
+    view = null; F = { id: '', name: NAME, year: y, date: '', time: '', hours: 4, place: cup(k).place || '', note: '', f: Rules.clean(cup(k).format), copy: k ? 1 : 0, live: !k || X.standing(matches(k, X)).champ ? 1 : 0, first: !k }; go('settings1');
   },
   editcup(m, d, e) {
     const c = cup(e.id), t = c.start && new Date(c.start), p = n => String(n).padStart(2, '0');
@@ -381,23 +390,25 @@ const ACT = {
   savecup() {
     const year = +F.year, name = F.name.trim() || NAME;
     if (!(year >= 2020 && year <= 2100)) return toast('Enter the year, such as 2028.');
-    if (!!F.date !== !!F.time) return toast(F.date ? 'Add a start time too.' : 'Add a date too.');
-    const start = F.date ? new Date(F.date + 'T' + F.time).getTime() : 0; if (start !== start) return toast('Check the date and time.');
+    if (!F.date) return toast('Choose the date.');
+    if (!F.time) return toast('Choose the start time.');
+    if (!F.place.trim()) return toast('Enter the venue.');
+    const start = new Date(F.date + 'T' + F.time).getTime(); if (start !== start) return toast('Check the date and time.');
     const old = F.id ? cup(F.id) : null, k = F.id || year + 'x' + Math.random().toString(36).slice(2, 6), f = F.lock ? Rules.clean(old.format) : Rules.clean(F.f), shift = old && old.start && start && old.start !== start;
     if (Rules.check(f).length) return;
     const c = { name, year, start, hours: +F.hours, place: F.place.trim(), note: F.note.trim(), format: f, was: shift ? old.start : (old && old.was) || 0 };
+    $('toast').textContent = '';
     if (old && !F.lock && JSON.stringify(f) !== JSON.stringify(Rules.clean(old.format))) { let n = 0; for (const p of every()) if (p.startsWith('c/' + k + '/matches/') && (doc(p).a || doc(p).b)) { save(p, {}); n++; } if (n) toast('The format changed, so the lineups were cleared.'); }
     const from = liveId(); save('cups/' + k, c);
     if (!old) { if (+F.copy) for (const t of ['a', 'b']) { const x = doc('c/' + from + '/teams/' + t); if (x) save('c/' + k + '/teams/' + t, x); } if (+F.live) save('settings/app', { current: k }); }
     F = null; lastTab = 'admin';
-    if (!old || (start && !old.start)) share('invite', k, c); else if (shift || (old.place || '') !== c.place && start) share('moved', k, c, shift ? old.start : 0); else { toast('Saved.'); go('admin'); }
+    if (!old || (start && !old.start)) { share('invite', k, c); card.fresh = !old; draw(); } else if (shift || (old.place || '') !== c.place && start) share('moved', k, c, shift ? old.start : 0); else { toast('Saved.'); go('admin'); }
   },
   golive(m, d, e) { save('settings/app', { current: e.id }); toast(label(cup(e.id)) + ' is live now.'); },
   wipe(m, d, e) { if (!twice('wipe' + e.id)) return; for (const p of every()) if (p.startsWith('c/' + e.id + '/matches/')) save(p, {}); toast('Scores and lineups cleared.'); },
   drop(m, d, e) {
     if (!twice('drop' + e.id)) return; const c = cup(e.id), tell = !started(e.id), wasLive = e.id === liveId();
-    if (Object.keys(cups()).length < 2) return;
-    save('cups/' + e.id, { ...c, gone: true }); if (wasLive) save('settings/app', { current: liveId() });
+    save('cups/' + e.id, { ...c, gone: true }); if (wasLive) save('settings/app', liveId() ? { current: liveId() } : {});
     if (tell) share('cancelled', e.id, c); else toast('Deleted.');
   }
 };
@@ -407,7 +418,9 @@ document.addEventListener('click', ev => {
   if (b.dataset.go) return go(b.dataset.go === 'back' ? lastTab : b.dataset.go);
   const m = b.dataset.m && R.find(b.dataset.m); ACT[b.dataset.act](m, m && doc(at('matches/' + m.id)) || {}, b.dataset);
 });
-document.addEventListener('input', ev => { const k = ev.target.dataset.f; if (F && k && ev.target.tagName === 'INPUT') F[k] = ev.target.value; });
+document.addEventListener('input', ev => { const k = ev.target.dataset.f; if (!F || !k || ev.target.tagName !== 'INPUT') return; F[k] = ev.target.value;
+  if (k === 'year') F.typed = true;
+  if (k === 'date' && !F.typed && !F.id && /^20\d\d-/.test(F.date)) { F.year = F.date.slice(0, 4); $('f-year').value = F.year; } });
 document.addEventListener('change', ev => {
   const s = ev.target, k = s.dataset.f;
   if (F && k && s.tagName === 'SELECT') {

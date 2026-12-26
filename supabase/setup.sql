@@ -78,7 +78,7 @@ begin
   end if;
   if who <> 'admin' then              -- scorers: only teams and matches of the live tournament
     select data->>'current' into live from lctt_docs where path = 'settings/app';
-    if p_path !~ '^c/' or split_part(p_path, '/', 2) <> coalesce(live, '2027') then
+    if p_path !~ '^c/' or live is null or split_part(p_path, '/', 2) <> live then
       raise exception 'admin_only' using errcode = '22023';
     end if;
   end if;

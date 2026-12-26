@@ -1,4 +1,4 @@
-# LCTT: Delaware Smash
+# Delaware Smash
 
 Live scoring for a yearly Laver Cup style team event. The standard format is 2 teams of 6, 5 rounds, 28 matches, 80 points.
 
@@ -25,13 +25,14 @@ Live scoring for a yearly Laver Cup style team event. The standard format is 2 t
 
 ## Live site
 
-GitHub Pages publishes `main` at https://vharsh62-bot.github.io/LCTT/
+GitHub Pages publishes `main` at https://delaware-smash.github.io/
 
 - Anyone with the link watches live, with no sign-in.
 - One admin password manages tournaments and can change everything.
-- Each team has a 4-digit captain code per tournament, set when the admin creates it. The captain and vice captain (the first two
-  players unless the admin picks others) sign in with it. It lets them change scores and lineups in that tournament, and the players
-  of their own team. Wrong tries pause new sign-ins, but four digits are still a light lock: the admin can make a new code at any time.
+- Each tournament has one 4-digit captain code, set when the admin creates it and starting as the previous tournament's code.
+  The captain and vice captain of each team (the first two players unless the admin picks others) choose their team and enter it.
+  It lets them change scores and lineups in that tournament, and the players of the team they chose. Wrong tries pause new sign-ins,
+  but four digits are still a light lock: the admin can change the code at any time.
 
 ## Database
 

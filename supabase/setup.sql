@@ -22,7 +22,7 @@ create table if not exists public.lctt_scorers (
 create table if not exists public.lctt_sessions (
   token_hash text primary key, name text not null references public.lctt_scorers on delete cascade, expires timestamptz not null
 );
--- One 4-digit captain code per team per tournament, and the sign-ins made with it.
+-- One 4-digit captain code per tournament, kept in a row for each team, and the sign-ins made with it.
 create table if not exists public.lctt_codes (
   cup text not null, team text not null check (team in ('a', 'b')), code text not null check (code ~ '^[0-9]{4}$'), primary key (cup, team)
 );
@@ -85,48 +85,49 @@ language sql stable security definer set search_path = public, extensions, pg_te
     where k.token_hash = encode(digest(coalesce(p_key, ''), 'sha256'), 'hex');
 $$;
 
--- Swap a team code for a sign-in. Four digits can be guessed, so every fifth wrong try for a
--- tournament pauses new sign-ins: 5 minutes, then 15, then an hour each time. Captains who
+-- Earlier versions had a code per team: both teams now use team a's.
+drop function if exists public.lctt_code(text, text);
+drop function if exists public.lctt_codes(text, text, text, text);
+update public.lctt_codes b set code = a.code from public.lctt_codes a where a.cup = b.cup and a.team = 'a' and b.team = 'b' and b.code <> a.code;
+
+-- Swap the captain code for a sign-in to one team. Four digits can be guessed, so every fifth wrong
+-- try for a tournament pauses new sign-ins: 5 minutes, then 15, then an hour each time. Captains who
 -- are already signed in are not affected, and a new code from the admin ends the pause.
-create or replace function public.lctt_code(p_cup text, p_code text) returns jsonb
+create or replace function public.lctt_code(p_cup text, p_code text, p_team text) returns jsonb
 language plpgsql security definer set search_path = public, extensions, pg_temp as $$
-declare y lctt_tries; g text; t text; n int;
+declare y lctt_tries; t text; n int;
 begin
-  if not exists (select 1 from lctt_docs where path = 'cups/' || p_cup and coalesce(data->>'gone', '') <> 'true') then return '{"error":"wrong"}'; end if;
+  if p_team is null or p_team not in ('a', 'b') or not exists (select 1 from lctt_docs where path = 'cups/' || p_cup and coalesce(data->>'gone', '') <> 'true') then return '{"error":"wrong"}'; end if;
   insert into lctt_tries (cup) values (p_cup) on conflict do nothing;
   select * into y from lctt_tries where cup = p_cup for update;
   if y.wait_until > now() then return '{"error":"wait"}'; end if;
-  select team into g from lctt_codes where cup = p_cup and code = p_code;
-  if g is null then
+  if not exists (select 1 from lctt_codes where cup = p_cup and team = p_team and code = p_code) then
     n := y.fails + 1;
     update lctt_tries set fails = n, wait_until = case when n % 5 = 0 then now() + case n when 5 then interval '5 minutes' when 10 then interval '15 minutes' else interval '1 hour' end end where cup = p_cup;
     return '{"error":"wrong"}';
   end if;
   update lctt_tries set fails = 0, wait_until = null where cup = p_cup;
   t := encode(gen_random_bytes(24), 'hex');
-  insert into lctt_passes values (encode(digest(t, 'sha256'), 'hex'), p_cup, g);
-  return jsonb_build_object('token', t, 'team', g);
+  insert into lctt_passes values (encode(digest(t, 'sha256'), 'hex'), p_cup, p_team);
+  return jsonb_build_object('token', t);
 end $$;
 
--- The admin sees or changes a tournament's codes. A changed code signs that team out.
-create or replace function public.lctt_codes(p_token text, p_cup text, p_a text default null, p_b text default null) returns jsonb
+-- The admin sees or changes a tournament's captain code. Changing it signs its captains out.
+create or replace function public.lctt_codes(p_token text, p_cup text, p_code text default null) returns text
 language plpgsql security definer set search_path = public, extensions, pg_temp as $$
-declare t text; want text; other text; c text;
+declare c text := p_code;
 begin
   if not lctt_is_admin(p_token) then raise exception 'signed_out' using errcode = '28000'; end if;
-  if p_cup is null or p_cup !~ '^[a-z0-9]{1,20}$' or p_a !~ '^[0-9]{4}$' or p_b !~ '^[0-9]{4}$' or p_a = p_b then raise exception 'bad_data' using errcode = '22023'; end if;
-  foreach t in array array['a', 'b'] loop
-    want := case t when 'a' then p_a else p_b end;
-    select code into other from lctt_codes where cup = p_cup and team <> t;
-    if want is null and exists (select 1 from lctt_codes where cup = p_cup and team = t) then continue; end if;
-    c := want;
-    while c is null or (want is null and c = other) loop c := (1000 + ('x' || encode(gen_random_bytes(3), 'hex'))::bit(24)::int % 9000)::text; end loop;
-    delete from lctt_codes where cup = p_cup and team = t;
-    insert into lctt_codes values (p_cup, t, c);
-    delete from lctt_tries where cup = p_cup;
-  end loop;
-  if (select count(distinct code) from lctt_codes where cup = p_cup) < 2 then raise exception 'bad_data' using errcode = '22023'; end if;
-  return (select jsonb_object_agg(team, code) from lctt_codes where cup = p_cup);
+  if p_cup is null or p_cup !~ '^[a-z0-9]{1,20}$' or p_code !~ '^[0-9]{4}$' then raise exception 'bad_data' using errcode = '22023'; end if;
+  if c is null then
+    select code into c from lctt_codes where cup = p_cup and team = 'a';
+    if c is not null then return c; end if;
+    c := (1000 + ('x' || encode(gen_random_bytes(3), 'hex'))::bit(24)::int % 9000)::text;
+  end if;
+  delete from lctt_codes where cup = p_cup;
+  delete from lctt_tries where cup = p_cup;
+  insert into lctt_codes values (p_cup, 'a', c), (p_cup, 'b', c);
+  return c;
 end $$;
 
 -- The only way to change anything. The admin can change everything. A captain or vice captain
@@ -155,8 +156,8 @@ begin
     on conflict (path) do update set data = excluded.data, rev = nextval('lctt_rev') returning d.rev into r;
   return r;
 end $$;
-revoke all on function public.lctt_login(text, text), public.lctt_write(text, text, jsonb), public.lctt_who(text), public.lctt_code(text, text), public.lctt_codes(text, text, text, text), public.lctt_is_admin(text) from public, anon, authenticated;
-grant execute on function public.lctt_login(text, text), public.lctt_write(text, text, jsonb), public.lctt_who(text), public.lctt_code(text, text), public.lctt_codes(text, text, text, text) to anon, authenticated;
+revoke all on function public.lctt_login(text, text), public.lctt_write(text, text, jsonb), public.lctt_who(text), public.lctt_code(text, text, text), public.lctt_codes(text, text, text), public.lctt_is_admin(text) from public, anon, authenticated;
+grant execute on function public.lctt_login(text, text), public.lctt_write(text, text, jsonb), public.lctt_who(text), public.lctt_code(text, text, text), public.lctt_codes(text, text, text) to anon, authenticated;
 
 -- Save the admin password, scrambled so nobody can read it back.
 do $$

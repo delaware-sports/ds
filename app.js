@@ -23,12 +23,12 @@ const label = c => (c.name || NAME) + ' ' + (c.year || '');
 const made = {}; const rulesOf = k => { const j = JSON.stringify(Rules.clean(cup(k).format)); return made[j] ||= Rules.make(JSON.parse(j)); };
 let R = Rules.make();
 const at = p => 'c/' + id() + '/' + p;
-const matches = (k = id(), X = R) => { const o = {}; for (const m of X.ALL) { const d = doc('c/' + k + '/matches/' + m.id); if (d) o[m.id] = d; } return o; };
+const matches = (k = id(), X = R) => { const o = {}; for (const m of X.ALL) { const d = doc('c/' + k + '/matches/' + m.id); if (d) o[m.id] = d; } if (X.ev) o.order = (doc('c/' + k + '/teams/a') || {}).order; return o; };
 const started = k => { for (const p of every()) if (p.startsWith('c/' + k + '/matches/') && (doc(p) || {}).status) return true; return false; };
 const admin = () => practice || !!me && me.name === 'admin';
 function sync() { if (view === 'live' || (view && loaded && view === liveId())) view = null; R = rulesOf(id()); canWrite = (admin() || !!me && me.cup === id()) && !!cups()[id()]; }
 
-function put(path, data) { if (!ready() || !canWrite) return toast(ready() ? 'Only the admin, captains and vice captains can change this.' : 'Still connecting.'); save(path, data); }
+function put(path, data) { if (!ready() || !canWrite) return toast(ready() ? R.ev ? 'Only the admin and scorers can change this.' : 'Only the admin, captains and vice captains can change this.' : 'Still connecting.'); save(path, data); }
 function save(path, data) { mine[path] = data; draw(); send(); }
 async function send() {                  // one write at a time; quick taps collapse into the latest state
   if (sending) return; sending = true;
@@ -104,15 +104,18 @@ const COLOR = { a: 'Red', b: 'Blue' };
 const team = t => doc(at('teams/' + t)) || {};
 const tname = t => team(t).name || 'Team ' + COLOR[t];
 const pname = (t, i) => (team(t).players || [])[i] || COLOR[t] + ' ' + (i + 1);
-const names = (t, d, m) => d && d[t] && d[t].length ? d[t].map(i => pname(t, i)).join(' & ') : (m.kind === 's' ? 'Player' : 'Pair') + ' to be picked';
+const entrant = (e, k = id(), X = R) => { const p = (doc('c/' + k + '/teams/a') || {}).players || []; if (X.f.mode === 's') return p[e] || 'Player ' + (e + 1); const x = [p[2 * e], p[2 * e + 1]].filter(Boolean); return x.length ? x.join(' & ') : 'Pair ' + (e + 1); };
+const slotName = x => Number.isInteger(x.e) ? entrant(x.e) : x.text || '';
+const names = (t, d, m) => R.ev ? (d && d[t] && d.status ? entrant(d[t][0]) : slotName(R.slots(matches())[m.id][t === 'a' ? 0 : 1])) : d && d[t] && d[t].length ? d[t].map(i => pname(t, i)).join(' & ') : (m.kind === 's' ? 'Player' : 'Pair') + ' to be picked';
 // Captain and vice captain: player numbers, the first two unless the admin picks others.
 const leads = x => { const c = Number.isInteger(x && x.cap) ? x.cap : 0, v = Number.isInteger(x && x.vice) && x.vice !== c ? x.vice : c ? 0 : 1; return [c, v]; };
 const badge = (t, i) => ['Captain', 'Vice captain'][leads(team(t)).indexOf(i)] || '';
 const mine2 = t => admin() || !!me && me.name === t;       // whose players this person may change
 const pl = (n, w) => n + ' ' + w + (n === 1 ? '' : w === 'match' ? 'es' : 's');
 const rname = r => R.f.final && r === R.last ? 'Final' : 'Round ' + r;
-const title = m => m.tb ? 'Deciding singles' : (m.final ? 'Championship ' : 'Round ' + m.round + ' ') + (m.kind === 's' ? 'singles ' : 'doubles ') + m.n;
-const worth = m => m.tb ? 'Winner takes the cup' : pl(m.pts, 'point');
+const title = m => m.label ? m.label : m.tb ? 'Deciding singles' : (m.final ? 'Championship ' : 'Round ' + m.round + ' ') + (m.kind === 's' ? 'singles ' : 'doubles ') + m.n;
+const bestOf = n => n === 1 ? 'One game' : 'Best of ' + n;
+const worth = m => R.ev ? bestOf(m.best) : m.tb ? 'Winner takes the cup' : pl(m.pts, 'point');
 const off = () => canWrite && ready() ? '' : ' disabled';
 const example = () => R.f.by > 1 ? `Try ${R.f.to}–${R.f.to - 4} or ${R.f.to + 3}–${R.f.to + 1}.` : `Try ${R.f.to}–${R.f.to - 4}.`;
 
@@ -121,30 +124,39 @@ const D8 = { weekday: 'long', month: 'long', day: 'numeric' }, HM = { hour: 'num
 const day = t => new Date(t).toLocaleDateString('en-US', D8), clock = t => new Date(t).toLocaleTimeString('en-US', HM);
 const until = t => { const f = x => { const d = new Date(x); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); }, n = Math.round((f(t) - f(Date.now())) / 864e5); return n < 0 ? '' : n === 0 ? 'today' : n === 1 ? 'tomorrow' : 'in ' + n + ' days'; };
 const ends = c => c.start + (c.hours || 4) * 36e5, ahead = c => c.start && ends(c) > Date.now();
-// Short links: #2027 opens that year's tournament; #cup-<id> still works, and is used if a year has two.
-const ofYear = y => { const all = cups(), l = liveId(), hit = k => all[k] && String(all[k].year) === y; if (hit(l)) return l; const k = Object.keys(all).find(hit); if (k) return k;
-  for (const p of every()) if (p.startsWith('cups/') && String((doc(p) || {}).year) === y) return p.slice(5); return ''; };
-const link = k => location.origin + location.pathname + '#' + (ofYear(String(cup(k).year)) === k ? cup(k).year : 'cup-' + k);
+// Links carry the name and year: #delaware-smash-2027. #2027 and #cup-<id> work too, and the id is used if two share a name and year.
+const slug = c => ((c.name || NAME).toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'tournament') + '-' + c.year;
+function byLink(h) {
+  if (!/(^|-)\d{4}$/.test(h)) return '';
+  const all = cups(), l = liveId(), same = c => slug(c) === h || String(c.year) === h; if (l && same(all[l])) return l;
+  const k = Object.keys(all).find(k => same(all[k])); if (k) return k;
+  for (const p of every()) if (p.startsWith('cups/') && doc(p).year && same(doc(p))) return p.slice(5); return '';
+}
+const hashCup = () => loaded ? byLink(location.hash.slice(1)) : '';
+const link = k => location.origin + location.pathname + '#' + (cup(k).year && byLink(slug(cup(k))) === k ? slug(cup(k)) : 'cup-' + k);
 
 /* ---------- invites, reminders and calendar ---------- */
 let card = null, pic = null, picNo = 0;                       // what the share screen is showing
 const KIND = { invite: 'You’re invited', reminder: 'Reminder', moved: 'New date', cancelled: 'Cancelled' };
 const kindName = () => card.kind === 'moved' && !card.was ? 'New details' : KIND[card.kind];
+const formatLine = X => Rules.typeName(X.f) + ', ' + bestOf(X.f.best).toLowerCase() + ' to ' + X.f.to + '.';
+const hasTrophies = c => c.year === 2027 && !Rules.isEvent(c.format);   // the photographed set is engraved for the 2027 team cup
 function message() {
   const c = card.cup, X = Rules.make(c.format), l = [kindName() + ': ' + label(c)];
   if (c.start) l.push((card.kind === 'cancelled' ? 'It was planned for ' : '') + day(c.start) + ', ' + clock(c.start) + (card.kind === 'reminder' && until(c.start) ? ' (' + until(c.start) + ')' : ''));
   if (card.was) l.push('It was ' + day(card.was) + ', ' + clock(card.was) + '.');
   if (card.kind === 'cancelled') return [...l, 'It will not take place. Please remove it from your calendar.'].join('\n');
   if (c.place) l.push('Where: ' + c.place); if (c.note) l.push(c.note);
-  if (card.kind === 'reminder') for (const t of ['a', 'b']) { const d = doc('c/' + card.id + '/teams/' + t) || {}, p = (d.players || []).slice(0, X.f.n).filter(Boolean); if (p.length) l.push((d.name || 'Team ' + COLOR[t]) + ': ' + p.join(', ')); }
+  if (X.ev) { l.push(formatLine(X)); if (card.kind === 'reminder' && ((doc('c/' + card.id + '/teams/a') || {}).players || []).some(Boolean)) l.push((X.f.mode === 'd' ? 'Pairs: ' : 'Players: ') + X.N.map(e => entrant(e, card.id, X)).join(', ')); }
+  else if (card.kind === 'reminder') for (const t of ['a', 'b']) { const d = doc('c/' + card.id + '/teams/' + t) || {}, p = (d.players || []).slice(0, X.f.n).filter(Boolean); if (p.length) l.push((d.name || 'Team ' + COLOR[t]) + ': ' + p.join(', ')); }
   l.push((card.kind === 'moved' ? 'Please add the new date to your calendar: ' : 'Add it to your calendar and follow live: ') + link(card.id));
   return l.join('\n');
 }
 async function paintCard() {
   const c = card.cup, X = Rules.make(c.format), no = ++picNo; if (pic) URL.revokeObjectURL(pic.url); pic = null; draw();
-  const blob = await window.Poster({ label: kindName(), title: c.name || NAME, year: c.year, off: card.kind === 'cancelled', trophies: c.year === 2027 && card.kind !== 'cancelled',
+  const blob = await window.Poster({ label: kindName(), title: c.name || NAME, year: c.year, off: card.kind === 'cancelled', trophies: hasTrophies(c) && card.kind !== 'cancelled',
     when: c.start ? day(c.start) : 'Date to be announced', time: c.start ? clock(c.start) : '', was: card.was ? day(card.was) : '', place: c.place || 'Venue to be announced', note: c.note || '',
-    stats: [[2 * X.f.n, 'players'], [X.last, X.last === 1 ? 'round' : 'rounds'], [X.MATCHES.length, 'matches'], [X.total, 'points']], rule: `Two teams, one cup. First to ${X.need} points wins.`, link: link(card.id).replace(/^https?:\/\//, '') });
+    stats: X.ev ? [[X.people, 'players'], [X.MATCHES.length, 'matches'], [X.f.best, X.f.best === 1 ? 'game a match' : 'games at most'], [X.f.to, 'points a game']] : [[2 * X.f.n, 'players'], [X.last, X.last === 1 ? 'round' : 'rounds'], [X.MATCHES.length, 'matches'], [X.total, 'points']], rule: X.ev ? formatLine(X) : `Two teams, one cup. First to ${X.need} points wins.`, link: link(card.id).replace(/^https?:\/\//, '') });
   if (no !== picNo || !blob) return;
   const name = (label(c) + ' ' + card.kind).replace(/[^\w ]+/g, '').trim().replace(/\s+/g, '-') + '.jpg';
   pic = { url: URL.createObjectURL(blob), name, file: new File([blob], name, { type: 'image/jpeg' }) }; draw();
@@ -158,6 +170,16 @@ function ics(k, c) {
 const gcal = (k, c) => { const z = t => new Date(t).toISOString().replace(/[-:]|\.\d+/g, ''); return 'https://calendar.google.com/calendar/render?action=TEMPLATE&' + new URLSearchParams({ text: label(c), dates: z(c.start) + '/' + z(ends(c)), location: c.place || '', details: (c.note ? c.note + '\n' : '') + link(k) }); };
 function download(url, name) { const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); }
 let toastT; function toast(s) { $('toast').textContent = s; clearTimeout(toastT); toastT = setTimeout(() => $('toast').textContent = '', 4500); }
+
+// One match in a singles or doubles event.
+function card2(m, D, S = R.slots(D)) {
+  const d = D[m.id] || {}, w = R.winner(d), live = d.status === 'live', s = S[m.id], go2 = R.known(s), t0 = R.tally(d.games);
+  const side = (t, i) => `<div class="side ${t} ${w && w !== t ? 'lost' : ''}"><i></i><span${Number.isInteger(s[i].e) ? '' : ' class="dim"'}>${esc(slotName(s[i]))}</span><span class="num">${w ? d['s' + t] : live ? (m.best > 1 ? `<small>${t0[i]}</small> ` : '') + d['s' + t] : ''}</span></div>`;
+  const acts = !canWrite || !go2 ? '' : live ? `<button class="btn main" id="go-${m.id}" data-go="score-${m.id}"${off()}>Keep scoring</button>`
+    : w ? `<button class="btn" id="go-${m.id}" data-go="final-${m.id}"${off()}>Fix result</button>`
+    : `<button class="btn" id="ln-${m.id}" data-go="final-${m.id}"${off()}>Enter score</button><button class="btn main" id="go-${m.id}" data-act="start" data-m="${m.id}"${off()}>Start match</button>`;
+  return `<article class="m ${live ? 'live' : ''}"><div class="top"><b>${title(m)}</b><span>${live ? 'Live now' : w ? (d.wo ? 'Walkover' : '') : worth(m)}</span></div>${side('a', 0)}${side('b', 1)}${(d.games || []).length ? `<p class="dim">${d.games.map(g => g[0] + '–' + g[1]).join(', ')}</p>` : ''}${acts && `<div class="row">${acts}</div>`}</article>`;
+}
 
 function card1(m, D) {
   const d = D[m.id] || {}, w = R.winner(d), live = d.status === 'live';
@@ -182,15 +204,66 @@ function story(s, D) {
   return `${esc(tname(t))} lead by ${Math.abs(s.a - s.b)} and need ${R.need - s[t]} more`;
 }
 const status = () => { if (note) return note; if (!me) return 'You are watching live.'; if (me.name === 'admin') return 'Signed in as admin.';
+  if (Rules.isEvent(cup(me.cup).format)) return 'Signed in as scorer. You can change names and keep score.';
   return 'Signed in as captain of ' + ((doc('c/' + me.cup + '/teams/' + me.name) || {}).name || 'Team ' + COLOR[me.name]) + '. You can pick players and keep score.'; };
-const who = () => !ready() ? '' : `${view ? `<div class="row who-am"><b>${id() in cups() ? 'You are viewing ' + esc(label(cup())) + ', not the live tournament.' : ''}</b><a class="btn" href="#cup-live">Go to the live one</a></div>` : ''}<div class="row who-am"><span class="dim">${late ? 'Connection lost. Showing the last scores received and trying again.' : esc(status())}</span><span class="row">${admin() ? '<button class="btn main" id="adm" data-go="admin">Admin</button>' : ''}${practice ? '' : me ? '<button class="btn" id="out" data-act="signout">Sign out</button>' : '<button class="btn" id="in" data-go="signin">' + (liveId() ? 'Captain sign in' : 'Admin sign in') + '</button>'}</span></div>`;
+const who = () => !ready() ? '' : `${view ? `<div class="row who-am"><b>${id() in cups() ? 'You are viewing ' + esc(label(cup())) + ', not the live tournament.' : ''}</b><a class="btn" href="#cup-live">Go to the live one</a></div>` : ''}<div class="row who-am"><span class="dim">${late ? 'Connection lost. Showing the last scores received and trying again.' : esc(status())}</span><span class="row">${admin() ? '<button class="btn main" id="adm" data-go="admin">Admin</button>' : ''}${practice ? '' : me ? '<button class="btn" id="out" data-act="signout">Sign out</button>' : '<button class="btn" id="in" data-go="signin">' + (!liveId() ? 'Admin sign in' : R.ev ? 'Scorer sign in' : 'Captain sign in') + '</button>'}</span></div>`;
 const save8 = c => !ahead(c) ? '' : `<section><h2>Save the date</h2><p>${esc(day(c.start))}, ${esc(clock(c.start))}${c.place ? '<br>' + esc(c.place) : ''}${c.note ? '<br><span class="dim">' + esc(c.note) + '</span>' : ''}</p><div class="row" style="margin-top:12px"><button class="btn main" id="ics" data-act="ics">Add to my calendar</button><a class="btn" href="${esc(gcal(id(), c))}" target="_blank" rel="noopener">Google Calendar</a><button class="btn" id="inv" data-act="invite">Share the invite</button></div><p class="dim" style="margin-top:8px">Add to my calendar also sets reminders for a week, a day and two hours before.</p></section>`;
+const FOOT = '<figure class="mem"><img src="memories.jpg" width="1400" height="1050" loading="lazy" alt="Cartoon of the group around a table tennis table with four gold trophies"><figcaption><h2>Memories</h2><p>The crew, the table and the trophies.</p></figcaption></figure><div class="wrap"><p><a class="btn" href="#cups">All tournaments</a></p></div>';
+const bitsOf = on => on ? Array.from({ length: 26 }, (_, i) => `<span class="bit" style="left:${(i * 37) % 100}%;animation-delay:-${(i * 0.41) % 3.4}s"></span>`).join('') : '';
+const listOf = (h, ms, D, S) => ms.length ? `<section><h2>${h}</h2><div class="list" style="margin-top:14px">${ms.map(m => card2(m, D, S)).join('')}</div></section>` : '';
+
+/* ---------- the same five tabs for singles and doubles events ---------- */
+const EV = {
+  tabs: () => [['board', 'Scores'], ['round', 'Matches'], ['players', R.f.type === 'ko' ? 'Bracket' : 'Table'], ['teams', R.f.mode === 'd' ? 'Pairs' : 'Players'], ['rules', 'Rules']],
+  board(D) {
+    const c = cup(), s = R.standing(D), S = R.slots(D), live = R.MATCHES.filter(m => (D[m.id] || {}).status === 'live'), l = live[0], d = l && D[l.id];
+    const next = R.MATCHES.filter(m => !(D[m.id] || {}).status && R.known(S[m.id])).slice(0, 4), done = R.MATCHES.filter(m => R.winner(D[m.id])).sort((x, y) => (D[y.id].at || 0) - (D[x.id].at || 0)).slice(0, 4);
+    const [a, b] = s.champ ? [[entrant(s.top[0]), '1st'], [entrant(s.top[1]), '2nd']] : l ? ['a', 'b'].map((t, i) => [entrant(d[t][0]), d['s' + t], l.best > 1 ? 'Games ' + R.tally(d.games)[i] : ''])
+      : s.played ? [['Played', s.played], ['To play', s.left]] : [[R.f.mode === 'd' ? 'Pairs' : 'Players', R.f.n], ['Matches', R.MATCHES.length]];
+    const say = late && !ready() ? 'Live scores cannot be reached yet. Still trying.' : !ready() ? 'Loading the live scores' : s.champ ? esc(entrant(s.top[0])) + (R.f.mode === 'd' ? ' win ' : ' wins ') + esc(label(c)) : l ? 'Live: ' + esc(title(l)) + (live.length > 1 ? ', and ' + (live.length - 1) + ' more' : '')
+      : !s.played && ahead(c) && until(c.start) ? esc(day(c.start) + ', ' + clock(c.start)) + '<br>Starts ' + until(c.start) : s.played ? pl(s.left, 'match') + ' to go' : esc(formatLine(R));
+    const half = (x, t) => `<section class="half ${t}"><h2>${esc(x[0])}</h2><div class="num">${x[1]}</div>${x[2] ? `<b>${x[2]}</b>` : ''}</section>`;
+    return `<div class="table ev">${half(a, 'a')}${half(b, 'b')}<div class="net"></div>${bitsOf(s.champ)}<h1>${esc(label(c))}</h1><p class="say ${s.champ ? 'win' : ''}">${say}</p></div>
+    <div class="wrap">${who()}${s.champ ? '' : save8(c)}${s.top[2] !== undefined ? `<p><b>Third place:</b> ${esc(entrant(s.top[2]))}</p>` : ''}${listOf('On the tables', live, D, S)}
+    <section class="race"><div role="img" aria-label="${s.played} of ${R.MATCHES.length} matches played"><i class="a" style="width:${s.played / R.MATCHES.length * 100}%;border-radius:4px"></i></div><p class="dim">${s.played} of ${pl(R.MATCHES.length, 'match')} played. ${esc(formatLine(R))}</p></section>
+    ${ready() ? listOf('Up next', next, D, S) : ''}${listOf('Latest results', done, D, S)}</div>${FOOT}`;
+  },
+  round(D, n) {
+    const S = R.slots(D), open = R.MATCHES.find(m => !R.winner(D[m.id])); n = +n >= 1 && +n <= R.last ? n - 1 : open ? open.stage : R.last - 1;
+    const list = R.MATCHES.filter(m => m.stage === n), grid = ms => `<div class="list" style="margin-top:10px">${ms.map(m => card2(m, D, S)).join('')}</div>`, by = (R.first || []).filter(m => m.bye && m.stage === n);
+    return `<div class="wrap" style="gap:22px"><div class="pick">${R.stages.map((x, i) => `<a href="#round-${i + 1}" ${i === n ? 'aria-current="page"' : ''}>${x.replace(/^Round (\d)/, 'R$1').replace('Quarter-finals', 'Quarters').replace('Semi-finals', 'Semis')}</a>`).join('')}</div>${who()}<h2>${R.stages[n]}</h2>
+    ${R.f.type === 'gko' && !n ? R.groups.map((_, g) => `<section><h3>Group ${R.letter(g)}</h3>${grid(list.filter(m => m.g === g))}</section>`).join('') : grid(list)}
+    ${by.length ? `<p class="dim">Straight to the next round: ${by.map(m => esc(slotName(S[m.id].find(x => !x.bye)))).join(', ')}.</p>` : ''}</div>`;
+  },
+  players(D) {
+    const S = R.slots(D);
+    const table = g => { const done = R.groupDone(D, g); return `<section>${R.f.type === 'gko' ? `<h3>Group ${R.letter(g)}</h3>` : ''}<table><thead><tr><th>${R.f.mode === 'd' ? 'Pair' : 'Player'}</th><th>Won–lost</th><th>Games</th><th>Match points</th></tr></thead><tbody>${R.table(D, g).map((x, i) => `<tr${R.f.type === 'gko' && done && i < R.f.adv ? ' class="thru"' : ''}><td>${i + 1}. ${esc(entrant(x.e))}</td><td>${x.w}–${x.l}</td><td>${x.gw}–${x.gl}</td><td><b>${x.mp}</b></td></tr>`).join('')}</tbody></table></section>`; };
+    const box = m => { const d = D[m.id] || {}, w = R.winner(d); return `<a class="bm ${d.status === 'live' ? 'live' : ''}" href="#round-${m.stage + 1}"><small>${title(m)}</small>${S[m.id].map((x, i) => { const t = 'ab'[i]; return `<span class="${w === t ? 'won' : ''}${Number.isInteger(x.e) ? '' : ' dim'}">${x.bye ? 'Bye' : esc(slotName(x))}<b>${w ? d['s' + t] : ''}</b></span>`; }).join('')}</a>`; };
+    const cols = R.rounds ? R.stages.slice(-R.rounds).map((x, i) => `<div class="col"><h3>${x}</h3>${(i ? [] : R.first.filter(m => m.bye)).concat(R.MATCHES.filter(m => m.ko === i + 1)).sort((x, y) => (x.third ? 99 : x.i) - (y.third ? 99 : y.i)).map(box).join('')}</div>`).join('') : '';
+    return `<div class="wrap" style="gap:26px"><div><h2>${R.f.type === 'ko' ? 'Bracket' : R.f.type === 'rr' ? 'Table' : 'Groups and bracket'}</h2>${R.groups.length ? `<p class="dim">A win is 2 match points, a played loss 1. Ties are settled by the matches between those level: match points, then games, then points.${R.f.type === 'gko' ? ` The top ${R.f.adv === 1 ? 'one goes' : R.f.adv + ' go'} through from each group.` : ''}</p>` : ''}</div>${R.groups.map((_, g) => table(g)).join('')}${cols ? `<div class="bracket">${cols}</div>` : ''}</div>`;
+  },
+  teams() {
+    const x = team('a'), p = x.players || [], two = R.f.mode === 'd', on = canWrite && ready(), lock = started(id()), shuffled = R.slots && (matches().order || []).length === R.f.n;
+    const box = (i, text) => `<input id="p-a${i}" data-team="a" data-i="${i}" maxlength="24" autocomplete="off" aria-label="${text}" placeholder="${text.replace(/^Pair \d+, first p/, 'P').replace(/^Pair \d+, second p/, 'Partner p').replace('Partner player', 'Partner')}" value="${esc(p[i] || '')}"${on ? '' : ' disabled'}>`;
+    return `<div class="wrap"><div><h2>${two ? 'Pairs' : 'Players'}</h2><p class="dim">${two ? R.f.n + ' pairs, ' + R.people + ' players.' : R.f.n + ' players.'}${on ? ' Names save when you leave the box and update everywhere.' : ''}</p></div>
+    ${admin() && on ? `<div class="row"><button class="btn" id="cl" data-act="links" data-id="${id()}">Scorer code</button></div>` : ''}
+    <section class="team b entry">${R.N.map(e => `<div><b>${e + 1}</b>${two ? box(2 * e, `Pair ${e + 1}, first player`) + box(2 * e + 1, `Pair ${e + 1}, second player`) : box(e, 'Player ' + (e + 1))}</div>`).join('')}</section>
+    <section><h3>The draw</h3><p>${shuffled ? 'Drawn at random.' : 'Uses the order above as the seeding: number 1 is the strongest, and the top names are kept apart.'}</p>${on ? lock ? '<p class="dim">Play has started, so the draw is fixed.</p>' : `<div class="row" style="margin-top:10px"><button class="btn" id="shuf" data-act="shuffle">${shuffled ? 'Draw again' : 'Random draw'}</button>${shuffled ? '<button class="btn" id="seeds" data-act="seeding">Use the seeding</button>' : ''}</div>` : ''}</section></div>`;
+  },
+  rules() {
+    const f = R.f, li = a => '<ul>' + a.filter(Boolean).map(x => `<li>${x}</li>`).join('') + '</ul>', who = f.mode === 'd' ? 'pairs' : 'players';
+    return `<div class="wrap"><div><h2>Rules and format</h2><p class="dim">${esc(label(cup()))}</p></div><div class="two"><section><h3>The event</h3>${li([Rules.typeName(f) + '.', `${f.n} ${who} and ${pl(R.MATCHES.length, 'match')}.`, f.type === 'ko' && 'Lose once and you are out.', f.type === 'rr' && 'Everyone plays everyone once. The top of the table wins.', f.type === 'gko' && `${f.groups} groups. Everyone in a group plays each other, and the top ${f.adv === 1 ? 'one goes' : f.adv + ' go'} through to the knockout.`, f.third && 'The losing semi-finalists play for third place.'])}</section>
+    <section><h3>Each match</h3>${li([bestOf(f.best) + '.' , f.bestF && f.bestF !== f.best && 'The final is ' + bestOf(f.bestF).toLowerCase() + '.', `Games go to ${f.to}, won by at least ${pl(f.by, 'point')}.`, `Serve changes every ${pl(f.serve, 'point')}${f.by > 1 ? `, and every point from ${f.to - 1}–${f.to - 1}` : ''}.`, 'Whoever served first in a game receives first in the next.', f.best > 1 && `Change ends after each game, and when someone reaches ${Math.floor(f.to / 2)} in a deciding game.`])}</section>
+    ${R.groups.length ? `<section><h3>Table order</h3>${li(['A win is 2 match points, a played loss is 1 and a walkover loss is 0.', 'If players are level, only the matches between them count: match points, then the ratio of games won to lost, then of points.', 'Still level? The seeding decides.'])}</section>` : ''}</div></div>`;
+  }
+};
 const V = {
   none() { return `<div class="table"><section class="half a"></section><section class="half b"></section><div class="net"></div><h1>${NAME}</h1><p class="say">${admin() ? 'Create the tournament to get started' : 'The next tournament will show up here'}</p></div><div class="wrap">${admin() ? '<div class="row"><button class="btn main" id="new" data-act="newcup">Create a tournament</button></div>' : ''}${who()}</div>`; },
   cup(D) { return V.board(D); },
   board(D) {
     const gone = doc('cups/' + id());
     if (ready() && gone && gone.gone) return `<div class="wrap"><h2>${esc(label(gone))} was cancelled</h2><p>${gone.start ? 'It was planned for ' + esc(day(gone.start)) + '. ' : ''}It will not take place.</p><p><a class="btn" href="#cup-live">Go to the live tournament</a></p></div>`;
+    if (R.ev) return EV.board(D);
     const c = cup(), s = R.standing(D), live = R.ALL.filter(m => (D[m.id] || {}).status === 'live');
     const done = R.MATCHES.filter(m => R.winner(D[m.id])).sort((x, y) => (D[y.id].at || 0) - (D[x.id].at || 0)).slice(0, 4);
     const round = (R.MATCHES.find(m => !R.winner(D[m.id])) || { round: R.last }).round;
@@ -202,18 +275,19 @@ const V = {
         return `<a class="${w || (d && d.status) || ''}" href="#round-${r}" aria-label="${title(m)}${w ? ', won by ' + esc(tname(w)) : d && d.status ? ', live' : ', to play'}">${m.kind.toUpperCase()}${m.n}</a>`; }).join('');
       return `<div class="rd"><span><b>${rname(r)}</b><br><span class="dim">${R.f.rounds[r - 1].p} each</span></span><div class="pips">${pips}</div><span><span class="at">${a}</span> – <span class="bt">${b}</span></span></div>`;
     }).join('');
-    const prize = c.year !== 2027 ? '' : `<figure class="mem prize"><img src="trophies.jpg" width="1400" height="1044" ${s.champ ? '' : 'loading="lazy"'} alt="Six gold table tennis trophies engraved Delaware Smash 2027 Champion, with a tall cup in the middle"><figcaption><h2>${s.champ ? esc(tname(s.champ)) + ' take these home' : 'This year’s trophies'}</h2><p>${s.champ ? 'Congratulations, champions.' : 'Six trophies are waiting for the 2027 champions.'}</p></figcaption></figure>`;
+    const prize = !hasTrophies(c) ? '' : `<figure class="mem prize"><img src="trophies.jpg" width="1400" height="1044" ${s.champ ? '' : 'loading="lazy"'} alt="Six gold table tennis trophies engraved Delaware Smash 2027 Champion, with a tall cup in the middle"><figcaption><h2>${s.champ ? esc(tname(s.champ)) + ' take these home' : 'This year’s trophies'}</h2><p>${s.champ ? 'Congratulations, champions.' : 'Six trophies are waiting for the 2027 champions.'}</p></figcaption></figure>`;
     return `<div class="table"><section class="half a"><h2>${esc(tname('a'))}</h2><div class="num">${s.a}</div></section><section class="half b"><h2>${esc(tname('b'))}</h2><div class="num">${s.b}</div></section><div class="net"></div>${bits}<h1>${esc(label(c))}</h1><p class="say ${s.champ ? 'win' : ''}">${story(s, D)}</p></div>${s.champ ? prize : ''}
-    <div class="wrap">${who()}${save8(c)}
+    <div class="wrap">${who()}${s.champ ? '' : save8(c)}
     ${s.tied ? `<section><h2>The decider</h2><div class="list" style="margin-top:14px">${card1(R.DECIDER, D)}</div></section>` : ''}
     ${live.some(m => !m.tb) ? `<section><h2>On the tables</h2><div class="list" style="margin-top:14px">${live.filter(m => !m.tb).map(m => card1(m, D)).join('')}</div></section>` : ''}
     <section class="race"><div role="img" aria-label="${s.a} to ${s.b} of ${R.total} points"><i class="a" style="width:${s.a / R.total * 100}%"></i><i class="b" style="width:${s.b / R.total * 100}%"></i><b></b></div><p class="dim">Pass the middle line to win. ${s.left} of ${R.total} points still to play for.</p></section>
     <section class="rounds"><h2>Round by round</h2>${rows}</section>
     ${done.length ? `<section><h2>Latest results</h2><div class="list" style="margin-top:14px">${done.map(m => card1(m, D)).join('')}</div></section>` : ''}
     ${next.length && ready() ? `<section><h2>Up next</h2><div class="list" style="margin-top:14px">${next.map(m => card1(m, D)).join('')}</div></section>` : ''}</div>${s.champ ? '' : prize}
-    <figure class="mem"><img src="memories.jpg" width="1400" height="1050" loading="lazy" alt="Cartoon of the group around a table tennis table with four gold trophies"><figcaption><h2>Memories</h2><p>The crew, the table and the trophies.</p></figcaption></figure><div class="wrap"><p><a class="btn" href="#cups">All tournaments</a></p></div>`;
+    ${FOOT}`;
   },
   round(D, n) {
+    if (R.ev) return EV.round(D, n);
     const s = R.standing(D), cur = (R.MATCHES.find(m => !R.winner(D[m.id])) || { round: R.last }).round; n = +n >= 1 && +n <= R.last ? +n : cur;
     const list = R.MATCHES.filter(m => m.round === n), early = R.MATCHES.filter(R.early), begun = early.some(m => (D[m.id] || {}).status), has = early.some(m => D[m.id] && (D[m.id].a || D[m.id].b)), p = R.f.rounds[n - 1].p;
     const both = list.some(m => m.kind === 's') && list.some(m => m.kind === 'd');
@@ -224,13 +298,16 @@ const V = {
     ${n === R.last && s.tied ? `<section><h3>Tie-breaker</h3><div class="list" style="margin-top:10px">${card1(R.DECIDER, D)}</div></section>` : ''}</div>`;
   },
   teams() {
+    if (R.ev) return EV.teams();
     return `<div class="wrap"><div><h2>Teams</h2><p class="dim">${R.f.n} players a side.${canWrite ? ' Names save when you leave the box and update everywhere.' : ''}${canWrite && !admin() ? ' You can change your own team.' : ''}</p></div>${admin() && canWrite ? `<div class="row"><button class="btn" id="cl" data-act="links" data-id="${id()}">Captain code</button><button class="btn" id="cc" data-act="editcup" data-id="${id()}">Change captains</button></div>` : ''}<div class="two">${['a', 'b'].map(t => `<section class="team ${t}"><label>Team<input id="tn-${t}" data-team="${t}" maxlength="24" autocomplete="off" placeholder="Team ${COLOR[t]}" value="${esc(team(t).name || '')}"${mine2(t) ? off() : ' disabled'}></label>${R.N.map(i => `<label><span>Player ${i + 1}${badge(t, i) ? `<small>${badge(t, i)}</small>` : ''}</span><input id="p-${t}${i}" data-team="${t}" data-i="${i}" maxlength="24" autocomplete="off" placeholder="${COLOR[t]} ${i + 1}" value="${esc((team(t).players || [])[i] || '')}"${mine2(t) ? off() : ' disabled'}></label>`).join('')}</section>`).join('')}</div></div>`;
   },
   players(D) {
+    if (R.ev) return EV.players(D);
     const rows = R.players(D), top = rows[0];
     return `<div class="wrap" style="gap:22px"><div><h2>${top.w ? `${esc(pname(top.t, top.i))} leads the MVP race` : 'MVP race'}</h2><p class="dim">Cup points from matches each player won. Doubles partners both get the full value.</p></div><table><thead><tr><th>Player</th><th>Won–lost</th><th>Cup points</th><th>Rally +/−</th></tr></thead><tbody>${rows.map(p => `<tr><td class="${p.t}t">${esc(pname(p.t, p.i))}</td><td>${p.w}–${p.l}</td><td><b>${p.cup}</b></td><td>${p.diff > 0 ? '+' : p.diff < 0 ? '−' : ''}${Math.abs(p.diff)}</td></tr>`).join('')}</tbody></table></div>`;
   },
   rules() {
+    if (R.ev) return EV.rules();
     const li = a => '<ul>' + a.filter(Boolean).map(x => `<li>${x}</li>`).join('') + '</ul>', f = R.f, before = f.final && R.last > 1 ? 'Before the final, ' : '', S = R.MATCHES.filter(m => m.kind === 's').length;
     return `<div class="wrap"><div><h2>Rules and format</h2><p class="dim">${esc(label(cup()))}</p></div><div class="two"><section><h3>The cup</h3>${li([`Two teams of ${f.n} play ${pl(R.last, 'round')}.`, `${pl(R.MATCHES.length, 'match')}: ${S} singles and ${R.MATCHES.length - S} doubles.`, ...f.rounds.map((r, i) => `<b>${rname(i + 1)}:</b> ${[r.s && r.s + ' singles', r.d && r.d + ' doubles'].filter(Boolean).join(' and ')}, ${pl(r.p, 'point')} each`)])}</section>
     <section><h3>Winning</h3>${li([`${R.total} points are available, so ${R.need} wins the cup.`, f.decider ? 'Level after the last round? One deciding singles match settles it.' : 'Level after the last round? The cup is shared.'])}</section>
@@ -244,19 +321,20 @@ const V = {
   admin() {
     if (!admin()) return `<div class="wrap"><h2>Admin</h2><p>Sign in with the admin password to create and change tournaments.</p><p><button class="btn main" id="in" data-go="signin-admin">Sign in</button></p></div>`;
     const all = cups(), live = liveId();
-    return `<div class="wrap"><div><h2>Admin</h2><p class="dim">The live tournament is the one everybody sees first. Captains and vice captains can only update their own tournament.${live ? '' : ' Start by creating one: the banner, link and reminders come right after.'}</p></div><div class="row"><button class="btn main" id="new" data-act="newcup">Create a tournament</button></div><div class="list">${Object.keys(all).sort((a, b) => (b === live) - (a === live) || all[b].year - all[a].year).map(k => cupCard(k, all[k], live, true)).join('')}</div></div>`;
+    return `<div class="wrap"><div><h2>Admin</h2><p class="dim">The live tournament is the one everybody sees first. Captains and scorers can only update their own tournament.${live ? '' : ' Start by creating one: the banner, link and reminders come right after.'}</p></div><div class="row"><button class="btn main" id="new" data-act="newcup">Create a tournament</button></div><div class="list">${Object.keys(all).sort((a, b) => (b === live) - (a === live) || all[b].year - all[a].year).map(k => cupCard(k, all[k], live, true)).join('')}</div></div>`;
   }
 };
 function cupCard(k, c, live, edit) {
-  const X = rulesOf(k), D = matches(k, X), s = X.standing(D), nm = t => (doc('c/' + k + '/teams/' + t) || {}).name || 'Team ' + COLOR[t];
+  const X = rulesOf(k), D = matches(k, X), s = X.standing(D), nm = t => X.ev ? entrant(s.top[0], k, X) : (doc('c/' + k + '/teams/' + t) || {}).name || 'Team ' + COLOR[t];
   const b = (act, text, x = '') => `<button class="btn" id="${act}-${k}" data-act="${act}" data-id="${k}"${x}>${text}</button>`, sure = (a, t, u) => armed === a + k ? u : t;
-  return `<article class="m ${k === live ? 'live' : ''}"><div class="top"><b>${k === live ? 'Live tournament' : s.champ ? 'Finished' : started(k) ? 'Under way' : 'Upcoming'}</b><span>${pl(X.last, 'round')}, ${pl(X.MATCHES.length, 'match')}</span></div><h3>${esc(label(c))}</h3><p>${c.start ? esc(day(c.start) + ', ' + clock(c.start)) : 'No date yet'}${c.place ? '<br>' + esc(c.place) : ''}</p>${started(k) ? `<p><b>${s.champ ? esc(nm(s.champ)) + ' won ' : ''}${s.champ === 'b' ? s.b + '–' + s.a : s.a + '–' + s.b}</b></p>` : ''}
-  <div class="acts"><a class="btn" href="#cup-${k}">Open</a>${edit ? `<button class="btn main" id="ed-${k}" data-act="editcup" data-id="${k}">Edit</button>${c.start ? b('banner', 'Banner') : ''}${b('links', 'Captain code')}${k === live ? '' : b('golive', 'Make live')}${started(k) ? b('wipe', sure('wipe', 'Clear scores', 'Tap again to clear')) : ''}${b('drop', sure('drop', 'Delete', 'Tap again to delete'))}` : ''}</div></article>`;
+  return `<article class="m ${k === live ? 'live' : ''}"><div class="top"><b>${k === live ? 'Live tournament' : s.champ ? 'Finished' : started(k) ? 'Under way' : 'Upcoming'}</b><span>${X.ev ? '' : pl(X.last, 'round') + ', '}${pl(X.MATCHES.length, 'match')}</span></div><h3>${esc(label(c))}</h3><p>${Rules.typeName(X.f)}</p><p>${c.start ? esc(day(c.start) + ', ' + clock(c.start)) : 'No date yet'}${c.place ? '<br>' + esc(c.place) : ''}</p>${started(k) ? `<p><b>${s.champ ? esc(nm(s.champ)) + ' won ' : ''}${X.ev ? s.champ ? '' : s.played + ' of ' + X.MATCHES.length + ' played' : s.champ === 'b' ? s.b + '–' + s.a : s.a + '–' + s.b}</b></p>` : ''}
+  <div class="acts"><a class="btn" href="#cup-${k}">Open</a>${edit ? `<button class="btn main" id="ed-${k}" data-act="editcup" data-id="${k}">Edit</button>${c.start ? b('banner', 'Banner') : ''}${b('links', codeWord(k))}${k === live ? '' : b('golive', 'Make live')}${started(k) ? b('wipe', sure('wipe', 'Clear scores', 'Tap again to clear')) : ''}${b('drop', sure('drop', 'Delete', 'Tap again to delete'))}` : ''}</div></article>`;
 }
 
 let boss = false;                                              // showing the admin password box
 const SIGNIN = () => { const ad = boss || location.hash === '#signin-admin' || !(id() in cups()); return `<div class="sheet" role="dialog" aria-label="Sign in"><form id="login">${ad
   ? `<div><h2>Admin sign in</h2><p class="dim">Creates and changes tournaments.</p></div><label class="pw"><b>Password</b><input id="pw" type="password" autocomplete="current-password" maxlength="72" required></label>`
+  : R.ev ? `<div><h2>Scorer sign in</h2><p>${esc(label(cup()))}. Scorers enter the 4-digit code from the admin. Everyone else can watch without signing in.</p></div><label class="pw code"><b>Scorer code</b><input id="code" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required></label>`
   : `<div><h2>Captain sign in</h2><p>${esc(label(cup()))}. Captains and vice captains choose their team and enter the 4-digit captain code. Everyone else can watch without signing in.</p></div><fieldset class="whos"><legend>Your team</legend>${['a', 'b'].map(t => { const x = capsOf(id(), t); return `<label class="${t}"><input type="radio" name="team" id="r-${t}" value="${t}" required><span>${esc(x.team)}<small>${esc(x.c)} or ${esc(x.v)}</small></span></label>`; }).join('')}</fieldset><label class="pw code"><b>Captain code</b><input id="code" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required></label>`}
   <div class="row"><button class="btn main" id="enter">Sign in</button><button type="button" class="btn" id="back" data-go="back">Cancel</button>${ad ? '' : '<button type="button" class="btn" id="boss" data-act="boss">I am the admin</button>'}</div></form></div>`; };
 
@@ -270,16 +348,22 @@ async function loadCode(set) {                                // set: a code to 
   catch (e) { if (e.message === 'signed_out') { setMe(null); go(lastTab); } toast(e.message === 'signed_out' ? 'Please sign in again.' : 'The captain code did not save. Open Captain code in Admin to try again.'); }
 }
 const capsOf = (k, t) => { const x = doc('c/' + k + '/teams/' + t) || {}, [c, v] = leads(x).map(i => (x.players || [])[i] || COLOR[t] + ' ' + (i + 1)); return { team: x.name || 'Team ' + COLOR[t], c, v }; };
+const codeWord = k => Rules.isEvent(cup(k).format) ? 'Scorer code' : 'Captain code';
 function CODE() {
+  if (Rules.isEvent(cup(L.id).format)) {
+    const text = `Scorer code for ${label(cup(L.id))}: ${L.code}\nOpen ${link(L.id)} , tap Scorer sign in and enter the code to keep score. Please keep it between the scorers.`;
+    return `<article class="m"><p class="num big">${esc(L.code)}</p><div class="row"><a class="btn main" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">WhatsApp</a><button type="button" class="btn" id="cpc" data-act="copycode" data-text="${esc(text)}">Copy</button><button type="button" class="btn" id="nc" data-act="newcode">${armed === 'nc' ? 'Tap again to replace' : 'New code'}</button></div></article>`;
+  }
   const both = ['a', 'b'].map(t => [t, capsOf(L.id, t)]);
   const text = `Captain code for ${label(cup(L.id))}: ${L.code}\n${both.map(([, x]) => `${x.team}: ${x.c} (captain), ${x.v} (vice captain)`).join('\n')}\nOpen ${link(L.id)} , tap Captain sign in, choose your team and enter the code to change players and keep score. Please keep it between the captains.`;
   return `<article class="m"><p class="num big">${esc(L.code)}</p>${both.map(([t, x]) => `<div class="side ${t}"><i></i><span>${esc(x.team)}<br><span class="dim">${esc(x.c)} and ${esc(x.v)}</span></span><span></span></div>`).join('')}<div class="row"><a class="btn main" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">WhatsApp</a><button type="button" class="btn" id="cpc" data-act="copycode" data-text="${esc(text)}">Copy</button><button type="button" class="btn" id="nc" data-act="newcode">${armed === 'nc' ? 'Tap again to replace' : 'New code'}</button></div></article>`;
 }
 function LINKS() {
-  return `<div class="sheet" role="dialog" aria-label="Captain code"><form id="setcode"><div><h2>Captain code</h2><p>${esc(label(cup(L.id)))}. The captains and vice captains of both teams use this code. Tell them, or send it privately. Do not post it in the group.</p></div>
+  const ev = Rules.isEvent(cup(L.id).format);
+  return `<div class="sheet" role="dialog" aria-label="Captain code"><form id="setcode"><div><h2>${codeWord(L.id)}</h2><p>${esc(label(cup(L.id)))}. ${ev ? 'Everyone who keeps score uses this code.' : 'The captains and vice captains of both teams use this code.'} Tell them, or send it privately. Do not post it in the group.</p></div>
   ${practice ? '<p class="sum">Practice mode: captains can sign in once the live database is set up.</p>' : ''}${L.code ? CODE() : '<p>Loading the code</p>'}
   <label class="pw code"><b>Or choose your own code</b><input id="own" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required></label>
-  <p class="dim">Changing the code signs all captains out and switches off the old one. Do it if you replace a captain.</p><div class="row"><button class="btn" id="saveown">Save my code</button><button type="button" class="btn main" id="back" data-go="back">Done</button></div></form></div>`;
+  <p class="dim">Changing the code signs everyone who used it out and switches off the old one.${ev ? '' : ' Do it if you replace a captain.'}</p><div class="row"><button class="btn" id="saveown">Save my code</button><button type="button" class="btn main" id="back" data-go="back">Done</button></div></form></div>`;
 }
 
 /* ---------- the tournament form: F holds what is typed until Save ---------- */
@@ -292,19 +376,30 @@ const TEAMS = () => ['a', 'b'].map(t => {
   return `<section class="tset"><h3 class="${t}t">Team ${COLOR[t]}</h3><label>Team name<input id="t-${t}" data-f="tname" data-t="${t}" maxlength="24" autocomplete="off" placeholder="Team ${COLOR[t]}" value="${esc(x.name)}"></label><div class="grid">${opts.map(i => `<label>Player ${i + 1}<input id="t-${t}${i}" data-f="player" data-t="${t}" data-i="${i}" maxlength="24" autocomplete="off" placeholder="${COLOR[t]} ${i + 1}" value="${esc(x.players[i])}"></label>`).join('')}</div><div class="grid">${pick('cap', 'Captain')}${pick('vice', 'Vice captain')}</div></section>`;
 }).join('');
 const teamsOf = k => { const o = {}; for (const t of ['a', 'b']) { const x = (k && doc('c/' + k + '/teams/' + t)) || {}, [cap, vice] = leads(x); o[t] = { name: x.name || '', players: upTo(0, 9).map(i => (x.players || [])[i] || ''), cap, vice }; } return o; };
-function fixLeads() { for (const t of ['a', 'b']) { const x = F.t[t], n = F.f.n; if (x.cap >= n) x.cap = x.vice === 0 ? 1 : 0; if (x.vice >= n || x.vice === x.cap) x.vice = x.cap === 0 ? 1 : 0; } }
+const entryOf = k => { const p = k && Rules.isEvent(cup(k).format) ? (doc('c/' + k + '/teams/a') || {}).players || [] : []; return upTo(0, 63).map(i => p[i] || ''); };
+function fixLeads() { if (Rules.isEvent(F.f)) return; for (const t of ['a', 'b']) { const x = F.t[t], n = F.f.n; if (x.cap >= n) x.cap = x.vice === 0 ? 1 : 0; if (x.vice >= n || x.vice === x.cap) x.vice = x.cap === 0 ? 1 : 0; } }
+const ENTRY = () => {
+  const two = F.f.mode === 'd', box = (i, text) => `<input id="e-${i}" data-f="entry" data-i="${i}" maxlength="24" autocomplete="off" aria-label="${text}" placeholder="${text.replace(/^Pair \d+, first p/, 'P').replace(/^Pair \d+, second p/, 'Partner p').replace('Partner player', 'Partner')}" value="${esc(F.e[i])}">`;
+  return `<div><h3>${two ? 'Pairs' : 'Players'}</h3><p class="dim">You can leave these empty and add names later. Number 1 is the top seed; you can also make a random draw.</p></div><div class="entry">${upTo(0, F.f.n - 1).map(e => `<div><b>${e + 1}</b>${two ? box(2 * e, `Pair ${e + 1}, first player`) + box(2 * e + 1, `Pair ${e + 1}, second player`) : box(e, 'Player ' + (e + 1))}</div>`).join('')}</div>`;
+};
+const formLink = () => 'Link: ' + (location.host + location.pathname).replace(/\/$/, '') + '/#' + slug({ name: F.name.trim(), year: F.year });
+const EVSET = (f, dis) => { const games = [[1, '1 game'], [3, 'Best of 3'], [5, 'Best of 5'], [7, 'Best of 7']], count = { ko: upTo(2, 32), rr: upTo(3, 12), gko: upTo(6, 32) }[f.type];
+  return `<div class="grid"><label>${f.mode === 'd' ? 'How many pairs' : 'How many players'}${sel('n', f.n, count.map(n => [n, f.mode === 'd' ? `${n} pairs (${2 * n} players)` : n + ' players']), dis)}</label>${f.type === 'gko' ? `<label>Groups${sel('groups', f.groups, upTo(2, 8), dis)}</label><label>Through from each group${sel('adv', f.adv, [[1, 'Top 1'], [2, 'Top 2']], dis)}</label>` : ''}<label>Match length${sel('best', f.best, games, dis)}</label>${f.type === 'rr' ? '' : `<label>Final${sel('bestF', f.bestF, games, dis)}</label>`}<label>Game to${sel('to', f.to, [7, 11, 15, 21], dis)}</label><label>Win by${sel('by', f.by, [1, 2], dis)}</label><label>Serve changes every${sel('serve', f.serve, [[1, '1 point'], [2, '2 points'], [5, '5 points']], dis)}</label>${f.type === 'rr' ? '' : `<label>Third-place match${sel('third', f.third ? 1 : 0, yesno, dis)}</label>`}</div><p class="dim">These start from the international (ITTF) rules: games to 11, win by 2, serve changes every 2 points, and an odd number of games. Best of 5 is our starting choice.</p>`; };
 function FORM() {
-  const f = F.f, X = Rules.make(f), bad = Rules.check(f), dis = F.lock ? ' disabled' : '', inp = (k, text, type, more = '') => `<label>${text}<input id="f-${k}" data-f="${k}" type="${type}" autocomplete="off" value="${esc(F[k])}" ${more}></label>`;
+  const f = F.f, ev = Rules.isEvent(f), X = Rules.make(f), bad = Rules.check(f), dis = F.lock ? ' disabled' : '', inp = (k, text, type, more = '') => `<label>${text}<input id="f-${k}" data-f="${k}" type="${type}" autocomplete="off" value="${esc(F[k])}" ${more}></label>`;
   return `<div class="sheet" role="dialog" aria-label="Tournament settings"><div class="form"><h2>${F.id ? 'Edit tournament' : 'Create a tournament'}</h2>
-  <div class="grid">${inp('name', 'Name', 'text', 'maxlength="40"')}${inp('year', 'Year', 'text', 'inputmode="numeric" maxlength="4"')}${inp('date', 'Date', 'date')}${inp('time', 'Start time', 'time')}<label>Lasts about${sel('hours', F.hours, upTo(1, 12).map(n => [n, pl(n, 'hour')]))}</label>${inp('place', 'Venue', 'text', 'maxlength="80"')}</div>
+  <div class="grid">${inp('name', 'Tournament name', 'text', 'maxlength="40"')}${inp('year', 'Year', 'text', 'inputmode="numeric" maxlength="4"')}</div>
+  <label>Type of tournament${sel('type', Rules.typeOf(f), Rules.TYPES, dis)}</label>
+  <p class="dim" id="f-link">${esc(formLink())}</p>
+  <div class="grid">${inp('date', 'Date', 'date')}${inp('time', 'Start time', 'time')}<label>Lasts about${sel('hours', F.hours, upTo(1, 12).map(n => [n, pl(n, 'hour')]))}</label>${inp('place', 'Venue', 'text', 'maxlength="80"')}</div>
   ${inp('note', 'Message to players (optional)', 'text', 'maxlength="120" placeholder="Such as what to bring"')}
   <p class="dim">The invite and link are public, so think twice before entering a full home address.</p>
-  <div><h3>Teams</h3><p class="dim">The captain and vice captain can change their players and keep score, before and during the tournament. If you do not choose, the first two players are used.</p></div>${TEAMS()}${F.id ? '' : `<label>Captain code (4 digits)<input id="t-code" data-f="code" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(F.code)}"></label><p class="dim">The captains and vice captains of both teams sign in with this one code. It starts as last time’s code if there was one. It never shows on the banner or public page.</p>`}
+  ${ev ? ENTRY() : `<div><h3>Teams</h3><p class="dim">The captain and vice captain can change their players and keep score, before and during the tournament. If you do not choose, the first two players are used.</p></div>${TEAMS()}`}${F.id ? '' : `<label>${ev ? 'Scorer' : 'Captain'} code (4 digits)<input id="t-code" data-f="code" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(F.code)}"></label><p class="dim">${ev ? 'Whoever keeps score signs in with this code.' : 'The captains and vice captains of both teams sign in with this one code.'} It starts as last time’s code if there was one. It never shows on the banner or public page.</p>`}
   <h3>Format</h3>${F.lock ? '<p><b>Scores have been entered, so the format is locked.</b> Clear the scores in Admin to change it.</p>' : ''}
-  <div class="rset"><div class="dim"><span></span><span>Singles</span><span>Doubles</span><span>Points each</span><span></span></div>${f.rounds.map((r, i) => `<div><b>${f.final && i === f.rounds.length - 1 ? 'Final' : 'R' + (i + 1)}</b>${['s', 'd', 'p'].map(k => sel(k + i, r[k], k === 'p' ? upTo(1, 20) : upTo(0, 6), ` data-r="${i}" data-k="${k}" aria-label="Round ${i + 1} ${{ s: 'singles', d: 'doubles', p: 'points' }[k]}"${dis}`)).join('')}<button class="btn" id="rm${i}" data-act="rmround" data-i="${i}" aria-label="Remove round ${i + 1}"${f.rounds.length < 2 ? ' disabled' : dis}>×</button></div>`).join('')}</div>
+  ${ev ? EVSET(f, dis) : `<div class="rset"><div class="dim"><span></span><span>Singles</span><span>Doubles</span><span>Points each</span><span></span></div>${f.rounds.map((r, i) => `<div><b>${f.final && i === f.rounds.length - 1 ? 'Final' : 'R' + (i + 1)}</b>${['s', 'd', 'p'].map(k => sel(k + i, r[k], k === 'p' ? upTo(1, 20) : upTo(0, 6), ` data-r="${i}" data-k="${k}" aria-label="Round ${i + 1} ${{ s: 'singles', d: 'doubles', p: 'points' }[k]}"${dis}`)).join('')}<button class="btn" id="rm${i}" data-act="rmround" data-i="${i}" aria-label="Remove round ${i + 1}"${f.rounds.length < 2 ? ' disabled' : dis}>×</button></div>`).join('')}</div>
   <div class="row"><button class="btn" id="addr" data-act="addround"${f.rounds.length > 7 ? ' disabled' : dis}>Add a round</button><button class="btn" id="std" data-act="standard"${dis}>Standard format</button></div>
-  <div class="grid"><label>Players per team${sel('n', f.n, upTo(2, 10), dis)}</label><label>Most singles per player${sel('max', f.max, [[0, 'No limit'], ...upTo(1, 9)], dis)}</label><label>Repeat doubles pairs${sel('pairs', f.pairs ? 1 : 0, [[1, 'Not allowed'], [0, 'Allowed']], dis)}</label><label>Last round is a championship round${sel('final', f.final ? 1 : 0, yesno, dis)}</label><label>Game to${sel('to', f.to, [7, 11, 15, 21, 25, 31], dis)}</label><label>Win by${sel('by', f.by, [1, 2], dis)}</label><label>Serve changes every${sel('serve', f.serve, [[1, '1 point'], [2, '2 points'], [5, '5 points']], dis)}</label><label>If the cup is tied${sel('decider', f.decider ? 1 : 0, [[1, 'Deciding singles'], [0, 'Share the cup']], dis)}</label></div>
-  <p class="sum${bad.length ? ' bad' : ''}">${bad.length ? bad.map(esc).join('<br>') : `${pl(X.MATCHES.length, 'match')}, ${pl(X.total, 'point')}. ${X.need} wins the cup.`}</p>
+  <div class="grid"><label>Players per team${sel('n', f.n, upTo(2, 10), dis)}</label><label>Most singles per player${sel('max', f.max, [[0, 'No limit'], ...upTo(1, 9)], dis)}</label><label>Repeat doubles pairs${sel('pairs', f.pairs ? 1 : 0, [[1, 'Not allowed'], [0, 'Allowed']], dis)}</label><label>Last round is a championship round${sel('final', f.final ? 1 : 0, yesno, dis)}</label><label>Game to${sel('to', f.to, [7, 11, 15, 21, 25, 31], dis)}</label><label>Win by${sel('by', f.by, [1, 2], dis)}</label><label>Serve changes every${sel('serve', f.serve, [[1, '1 point'], [2, '2 points'], [5, '5 points']], dis)}</label><label>If the cup is tied${sel('decider', f.decider ? 1 : 0, [[1, 'Deciding singles'], [0, 'Share the cup']], dis)}</label></div>`}
+  <p class="sum${bad.length ? ' bad' : ''}">${bad.length ? bad.map(esc).join('<br>') : `${pl(X.MATCHES.length, 'match')}${ev ? '' : `, ${pl(X.total, 'point')}. ${X.need} wins the cup`}.`}</p>
   ${F.id || F.first ? '' : `<div class="grid"><label>Make it the live tournament${sel('live', F.live, [[0, 'Not yet'], [1, 'Yes, now']])}</label></div>`}
   <div class="row"><button class="btn main" id="savecup" data-act="savecup"${bad.length ? ' disabled' : ''}>${F.id ? 'Save changes' : 'Create tournament'}</button><button class="btn" id="back" data-go="back">Cancel</button></div></div></div>`;
 }
@@ -313,17 +408,35 @@ function PLAN({ id: k, cup: c, fresh }) {
   const back = n => { const d = new Date(c.start); d.setDate(d.getDate() - n); return d.getTime(); };
   const rows = [[7, 'One week before'], [1, 'The day before'], [0, 'That morning']].filter(([n]) => !n || back(n) > Date.now());
   return `<section><h3>Reminders</h3><p>Players who tap Add to my calendar on the tournament page are reminded a week, a day and two hours before. For the group chat, send the Reminder picture on:</p><ul>${rows.map(([n, w]) => `<li><b>${w}:</b> ${esc(day(back(n)))}</li>`).join('')}</ul></section>
-  ${fresh && admin() ? `<section><h3>Captain code</h3><p>Tell it to the captains separately, not in the group. They can pick players and keep score with it.</p><div class="list" style="margin-top:10px">${L && L.id === k && L.code ? CODE() : 'Saving the code'}</div></section>` : ''}`;
+  ${fresh && admin() ? `<section><h3>${codeWord(k)}</h3><p>${Rules.isEvent(c.format) ? 'Tell it to whoever keeps score, not the whole group.' : 'Tell it to the captains separately, not in the group. They can pick players and keep score with it.'}</p><div class="list" style="margin-top:10px">${L && L.id === k && L.code ? CODE() : 'Saving the code'}</div></section>` : ''}`;
 }
 function POSTER() {
   const wa = 'https://wa.me/?text=' + encodeURIComponent(message()), fixed = card.kind === 'cancelled';
-  return `<div class="sheet" role="dialog" aria-label="Share"><div><h2>${fixed ? 'Tell everyone it is off' : card.fresh ? esc(label(card.cup)) + ' is ready' : 'Share with the group'}</h2>${card.fresh ? '<p>Send the banner to your group now. The reminders and captain code are below it.</p>' : ''}${fixed ? '' : `<div class="pick">${['invite', 'reminder', ...(card.was || card.cup.was || card.kind === 'moved' ? ['moved'] : [])].map(k => `<button class="btn ${k === card.kind ? 'main' : ''}" id="k-${k}" data-act="kind" data-k="${k}" aria-pressed="${k === card.kind}">${k === 'invite' ? 'Invite' : k === 'reminder' ? 'Reminder' : 'New date'}</button>`).join('')}</div>`}
+  return `<div class="sheet" role="dialog" aria-label="Share"><div><h2>${fixed ? 'Tell everyone it is off' : card.fresh ? esc(label(card.cup)) + ' is ready' : 'Share with the group'}</h2>${card.fresh ? '<p>Send the banner to your group now. The reminders and ${codeWord(card.id).toLowerCase()} are below it.</p>' : ''}${fixed ? '' : `<div class="pick">${['invite', 'reminder', ...(card.was || card.cup.was || card.kind === 'moved' ? ['moved'] : [])].map(k => `<button class="btn ${k === card.kind ? 'main' : ''}" id="k-${k}" data-act="kind" data-k="${k}" aria-pressed="${k === card.kind}">${k === 'invite' ? 'Invite' : k === 'reminder' ? 'Reminder' : 'New date'}</button>`).join('')}</div>`}
   ${pic ? `<img class="pic" src="${pic.url}" width="1080" height="1680" alt="${esc(message())}">` : '<p>Making the picture</p>'}
   <div class="row"><button class="btn main" id="shp" data-act="sharepic"${pic ? '' : ' disabled'}>Share the picture</button><button class="btn" id="svp" data-act="savepic"${pic ? '' : ' disabled'}>Save it</button><a class="btn" href="${esc(wa)}" target="_blank" rel="noopener">Text on WhatsApp</a><button class="btn" id="cpy" data-act="copymsg">Copy the text</button></div>
   <p class="msg">${esc(message())}</p>${fixed || !ahead(card.cup) ? '' : PLAN(card)}<div class="row"><button class="btn" id="back" data-go="back">Done</button></div></div></div>`;
 }
+// Finish or fix a match of several games.
+function FINAL2(D, m) {
+  const d = D[m.id] || {}, g = (d.games || []).concat(d.status === 'live' && d.sa + d.sb ? [[d.sa, d.sb]] : []), held = R.locked(D, m);
+  return `<div class="sheet" role="dialog" aria-label="Match score"><div><div><h2>${title(m)}</h2><p class="dim">${bestOf(m.best)} to ${R.f.to}, win by ${R.f.by}. Leave unplayed games empty.</p></div>${held ? '<p class="sum bad">A match that depends on this result has started. Clear that one first to change this.</p>' : ''}
+  <div class="gset"><div><span></span>${['a', 'b'].map(t => `<b class="${t}t">${esc(names(t, d, m))}</b>`).join('')}</div>${Array.from({ length: m.best }, (_, i) => `<div><span class="dim">Game ${i + 1}</span>${[0, 1].map(j => `<input id="g${i}${'ab'[j]}" aria-label="Game ${i + 1}, ${esc(names('ab'[j], d, m))}" inputmode="numeric" maxlength="2" autocomplete="off" value="${g[i] ? g[i][j] : ''}">`).join('')}</div>`).join('')}</div>
+  <div class="row"><button class="btn main" id="fs" data-act="final2" data-m="${m.id}"${held ? ' disabled' : off()}>Save result</button>${d.status === 'done' && !d.wo ? `<button class="btn" id="ro" data-act="reopen2" data-m="${m.id}"${held ? ' disabled' : off()}>Reopen for scoring</button>` : ''}${d.status ? `<button class="btn" id="cl" data-act="clear2" data-m="${m.id}"${held ? ' disabled' : off()}>${armed === 'clear' ? 'Tap again to clear the score' : 'Clear score'}</button>` : ''}<button class="btn" id="back" data-go="back">Cancel</button></div>
+  <section><h3>Someone did not play?</h3><div class="row" style="margin-top:10px">${['a', 'b'].map(t => `<button class="btn" id="wo-${t}" data-act="walkover" data-m="${m.id}" data-t="${t}"${held ? ' disabled' : off()}>${armed === 'wo' + t ? 'Tap again to confirm' : 'Walkover to ' + esc(names(t, d, m))}</button>`).join('')}</div></section></div></div>`;
+}
+function SCORE2(D, m) {
+  const d = D[m.id]; if (!d || d.status !== 'live') return FINAL2(D, m);
+  const t0 = R.tally(d.games), over = R.won(d.sa, d.sb), lead = d.sa > d.sb ? 'a' : 'b', li = lead === 'a' ? 0 : 1, all = over && t0[li] + 1 === R.need(m), sv = R.server(d), fresh = !(d.sa + d.sb);
+  const near = !over && [0, 1].find(i => R.won(d.sa + (i === 0), d.sb + (i === 1)) && (i ? d.sb > d.sa : d.sa > d.sb));
+  const say = all ? esc(names(lead, d, m)) + ' won' : over ? 'Game to ' + esc(names(lead, d, m)) : Number.isInteger(near) ? (t0[near] + 1 === R.need(m) ? 'Match point' : 'Game point') : R.deuce(d) ? 'Deuce' : m.best > 1 ? `Game ${(d.games || []).length + 1} of ${m.best}` : 'One game';
+  const half = (t, i) => `<button class="${t}" id="pt-${t}" data-act="point" data-m="${m.id}" data-t="${t}" aria-label="Point to ${esc(names(t, d, m))}, now ${d['s' + t]}"${over ? ' disabled' : off()}><span class="who">${esc(names(t, d, m))}${m.best > 1 ? `<br><small>Games ${t0[i]}</small>` : ''}</span><span class="num">${d['s' + t]}</span><span class="sv">${!over && sv === t ? 'Serving' : ''}</span></button>`, halves = [half('a', 0), half('b', 1)];
+  return `<div class="ump" role="dialog" aria-label="Umpire"><div class="bar"><b>${title(m)}</b><span aria-live="polite">${say}</span></div><div class="court">${(flip ? halves.reverse() : halves).join('')}</div>
+  <div class="bar"><button class="btn" id="un" data-act="undo2" data-m="${m.id}"${d.log || (fresh && (d.games || []).length) ? off() : ' disabled'}>Undo</button>${fresh && !(d.games || []).length ? `<button class="btn" id="fst" data-act="first" data-m="${m.id}"${off()}>Switch server</button>` : ''}<button class="btn" id="fl" data-act="flip">Swap ends</button><button class="btn" id="back" data-go="back">Close</button>${over ? `<button class="btn go" id="sv" data-act="${all ? 'save2' : 'nextgame'}" data-m="${m.id}"${off()}>${all ? 'Save match' : 'Next game'}</button>` : ''}</div></div>`;
+}
 const O = {   // full-screen steps for one match
   lineup(D, m) {
+    if (R.ev) return FINAL2(D, m);
     const d = D[m.id] || {};
     return `<div class="sheet" role="dialog" aria-label="Lineup"><div><div><h2>${title(m)}</h2><p class="dim">Pick ${m.size === 1 ? 'one player' : 'two players'} from each team.${m.size === 2 ? ' Tap a chosen player to remove them.' : ''}</p></div>${['a', 'b'].map(t => {
       const p = d[t] || [];
@@ -332,10 +445,12 @@ const O = {   // full-screen steps for one match
     <div class="row"><button class="btn" id="back" data-go="back">Done</button><button class="btn main" id="st" data-act="start" data-m="${m.id}"${R.ready(D, m) ? off() : ' disabled'}>Start match</button>${!m.tb ? `<button class="btn" id="fin" data-go="final-${m.id}"${R.ready(D, m) ? off() : ' disabled'}>Enter a final score</button>` : ''}</div></div></div>`;
   },
   final(D, m) {
+    if (R.ev) return R.ready(D, m) ? FINAL2(D, m) : '';
     const d = D[m.id] || {};
     return `<div class="sheet" role="dialog" aria-label="Final score"><div><h2>${title(m)}</h2><div class="final">${['a', 'b'].map(t => `<label><b class="${t}t">${esc(names(t, d, m))}</b><input id="f-${t}" inputmode="numeric" maxlength="2" autocomplete="off" value="${d.status ? d['s' + t] : ''}"></label>`).join('')}</div><p class="dim">To ${R.f.to}, win by ${R.f.by}.${R.f.by > 1 ? ` Past ${R.f.to} the gap is exactly 2, such as ${R.f.to + 3}–${R.f.to + 1}.` : ''}</p><div class="row"><button class="btn main" id="fs" data-act="final" data-m="${m.id}"${off()}>Save result</button>${d.status === 'done' ? `<button class="btn" id="ro" data-act="reopen" data-m="${m.id}"${off()}>Reopen for scoring</button>` : ''}${d.status ? `<button class="btn" id="cl" data-act="clear" data-m="${m.id}"${off()}>${armed === 'clear' ? 'Tap again to clear the score' : 'Clear score'}</button>` : ''}<button class="btn" id="back" data-go="back">Cancel</button></div></div></div>`;
   },
   score(D, m) {
+    if (R.ev) return R.ready(D, m) ? SCORE2(D, m) : '';
     const d = D[m.id]; if (!d || d.status !== 'live') return d && d.status === 'done' ? O.final(D, m) : O.lineup(D, m);
     const over = R.won(d.sa, d.sb), lead = d.sa > d.sb ? 'a' : 'b', sv = R.server(d), n = d.sa + d.sb;
     const point = !over && ['a', 'b'].find(t => R.won(d.sa + (t === 'a'), d.sb + (t === 'b')) && (t === 'a' ? d.sa > d.sb : d.sb > d.sa));
@@ -359,22 +474,22 @@ function paint(id, html) {
 }
 const TABS = [['board', 'Scores'], ['round', 'Matches'], ['teams', 'Teams'], ['players', 'MVP'], ['rules', 'Rules']];
 function draw() {
-  let [name, arg] = (location.hash.slice(1) || 'board').split('-');
-  if (/^\d{4}$/.test(name)) { arg = loaded && ofYear(name); name = arg ? 'cup' : 'board'; if (arg) lastTab = 'cup-' + arg; }
+  const hit = hashCup(); let [name, arg] = (location.hash.slice(1) || 'board').split('-');
+  if (hit) { name = 'cup'; arg = hit; lastTab = 'cup-' + hit; }
   if (name === 'cup' && arg) { view = arg; }
   sync(); try { view ? sessionStorage.setItem('lctt_view', view) : sessionStorage.removeItem('lctt_view'); } catch {}
   const D = matches(), m = O[name] && R.find(arg);
-  if (V[name] && !/^#\d{4}$/.test(location.hash)) lastTab = location.hash.slice(1) || 'board';
+  if (V[name] && !hit) lastTab = location.hash.slice(1) || 'board';
   const [tab, targ] = lastTab.split('-');
   const none = ready() && !liveId() && !(doc('cups/' + id()) || {}).gone && !['admin', 'cups'].includes(tab);
   paint('view', none ? V.none() : V[tab](D, targ));
-  paint('nav', TABS.map(([k, l]) => `<a href="#${k}" ${k === (tab === 'cup' ? 'board' : tab) ? 'aria-current="page"' : ''}>${l}</a>`).join(''));
+  paint('nav', (R.ev ? EV.tabs() : TABS).map(([k, l]) => `<a href="#${k}" ${k === (tab === 'cup' ? 'board' : tab) ? 'aria-current="page"' : ''}>${l}</a>`).join(''));
   paint('over', name === 'signin' && !admin() ? SIGNIN() : name === 'settings1' && F && admin() ? FORM() : name === 'links' && L && admin() ? LINKS() : name === 'poster' && card ? POSTER() : m && ready() && canWrite ? O[name](D, m) : '');
   document.body.style.overflow = $('over').innerHTML ? 'hidden' : '';
   if (ready()) document.title = label(cup()).trim();
 }
 let lastHash = '';
-function route() { armed = ''; boss = false; if (location.hash !== '#settings1') F = null; shown.over = null; if (document.activeElement) document.activeElement.blur(); draw(); const h = location.hash; if ((V[h.slice(1).split('-')[0]] || /^#\d{4}$/.test(h)) && lastHash && !O[lastHash.slice(1).split('-')[0]]) scrollTo(0, 0); lastHash = h || '#board'; }
+function route() { armed = ''; boss = false; if (location.hash !== '#settings1') F = null; shown.over = null; if (document.activeElement) document.activeElement.blur(); draw(); const h = location.hash; if ((V[h.slice(1).split('-')[0]] || hashCup()) && lastHash && !O[lastHash.slice(1).split('-')[0]]) scrollTo(0, 0); lastHash = h || '#board'; }
 addEventListener('hashchange', route);
 const go = h => { location.hash = h; };
 function twice(k) { if (armed === k) { armed = ''; return true; } armed = k; draw(); setTimeout(() => { if (armed === k) { armed = ''; draw(); } }, 4000); return false; }
@@ -386,12 +501,38 @@ const ACT = {
     if (sw) { put(at('matches/' + sw.id), { ...D[sw.id], [t]: p }); toast(pname(t, p[0]) + ' moves to ' + title(sw) + '.'); }
     put(at('matches/' + m.id), { ...d, [t]: p.includes(i) ? p.filter(x => x !== i) : m.size === 1 ? [i] : [...p, i] }); },
   start(m, d) {
+    if (R.ev) {
+      const D = matches(), S = R.slots(D), s = S[m.id]; if (!R.known(s)) return;
+      const on = R.MATCHES.find(x => x.id !== m.id && (D[x.id] || {}).status === 'live' && S[x.id].some(y => s.some(z => z.e === y.e))); if (on) toast('Someone here is still playing ' + title(on) + '.');
+      flip = false; put(at('matches/' + m.id), { a: [s[0].e], b: [s[1].e], games: [], sa: 0, sb: 0, log: '', first: 'a', status: 'live', at: Date.now() }); return go('score-' + m.id);
+    }
     const D = matches(); if (!R.ready(D, m)) return toast('Check the lineup first.');
     const busy = R.MATCHES.filter(x => x.id !== m.id && (D[x.id] || {}).status === 'live').flatMap(x => ['a', 'b'].flatMap(t => D[x.id][t].filter(i => d[t].includes(i)).map(i => pname(t, i))));
     if (busy.length) toast(busy[0] + ' is still playing another match.');
     put(at('matches/' + m.id), { a: d.a, b: d.b, sa: 0, sb: 0, log: '', first: 'a', status: 'live', at: Date.now() }); go('score-' + m.id);
   },
-  point(m, d, e) { if (d.status !== 'live' || R.won(d.sa, d.sb)) return; const k = 's' + e.t; put(at('matches/' + m.id), { ...d, [k]: d[k] + 1, log: (d.log || '') + e.t }); if (navigator.vibrate) try { navigator.vibrate(20); } catch {} },
+  nextgame(m, d) { if (!R.won(d.sa, d.sb)) return; flip = !flip; put(at('matches/' + m.id), { ...d, games: [...d.games, [d.sa, d.sb]], sa: 0, sb: 0, log: '', first: d.first === 'a' ? 'b' : 'a' }); toast('Change ends.'); },
+  save2(m, d) { const games = [...d.games, [d.sa, d.sb]]; if (!R.validGames(m, games)) return; const [sa, sb] = R.tally(games); put(at('matches/' + m.id), { ...d, games, sa, sb, log: '', status: 'done', at: Date.now() }); go(lastTab); },
+  undo2(m, d) {
+    if (d.log) return ACT.undo(m, d); if (d.sa + d.sb || !d.games.length) return;
+    const [sa, sb] = d.games.at(-1); flip = !flip; put(at('matches/' + m.id), { ...d, games: d.games.slice(0, -1), sa, sb, log: sa > sb ? 'a' : 'b', first: d.first === 'a' ? 'b' : 'a' });
+  },
+  final2(m, d) {
+    const D = matches(), s = R.slots(D)[m.id]; if (R.locked(D, m) || !R.known(s)) return;
+    const rows = Array.from({ length: m.best }, (_, i) => ['a', 'b'].map(t => $('g' + i + t).value.trim())), n = rows.findIndex(x => !x[0] && !x[1]), used = n < 0 ? rows : rows.slice(0, n);
+    if (rows.slice(used.length).some(x => x[0] || x[1])) return toast('There is an empty game in the middle.');
+    const games = used.map(x => x.map(v => /^\d+$/.test(v) ? +v : NaN)), wrong = games.findIndex(g => !R.validFinal(...g));
+    if (wrong >= 0) return toast(`Game ${wrong + 1} is not a finished score. ` + example());
+    if (!R.validGames(m, games)) return toast(m.best > 1 ? `${bestOf(m.best)} ends as soon as someone has won ${R.need(m)} games.` : 'Enter the score.');
+    const [sa, sb] = R.tally(games); put(at('matches/' + m.id), { a: [s[0].e], b: [s[1].e], games, sa, sb, log: '', first: d.first || 'a', status: 'done', at: d.status === 'done' ? d.at : Date.now() }); go(lastTab);
+  },
+  reopen2(m, d) { if (R.locked(matches(), m)) return; const [sa, sb] = d.games.at(-1); put(at('matches/' + m.id), { ...d, games: d.games.slice(0, -1), sa, sb, log: sa > sb ? 'a' : 'b', status: 'live' }); go('score-' + m.id); },
+  clear2(m) { if (!R.locked(matches(), m) && twice('clear')) { put(at('matches/' + m.id), {}); go(lastTab); } },
+  walkover(m, d, e) { const D = matches(), s = R.slots(D)[m.id]; if (R.locked(D, m) || !R.known(s) || !twice('wo' + e.t)) return; const n = R.need(m); put(at('matches/' + m.id), { a: [s[0].e], b: [s[1].e], games: [], wo: true, sa: e.t === 'a' ? n : 0, sb: e.t === 'b' ? n : 0, status: 'done', at: Date.now() }); go(lastTab); },
+  shuffle() { if (started(id())) return; const o = R.N.slice(); for (let i = o.length - 1; i > 0; i--) { const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [o[i], o[j]] = [o[j], o[i]]; } put(at('teams/a'), { ...team('a'), order: o }); toast('The draw is made. See it in ' + (R.f.type === 'ko' ? 'Bracket' : 'Matches') + '.'); },
+  seeding() { if (!started(id())) put(at('teams/a'), { ...team('a'), order: [] }); },
+  point(m, d, e) { if (d.status !== 'live' || R.won(d.sa, d.sb)) return; const k = 's' + e.t;
+    if (R.ev && m.best > 1) { const t = R.tally(d.games), half = Math.floor(R.f.to / 2); if (t[0] === t[1] && t[0] === R.need(m) - 1 && d[k] + 1 === half && d[e.t === 'a' ? 'sb' : 'sa'] < half) { flip = !flip; toast('Change ends.'); } } put(at('matches/' + m.id), { ...d, [k]: d[k] + 1, log: (d.log || '') + e.t }); if (navigator.vibrate) try { navigator.vibrate(20); } catch {} },
   undo(m, d) { if (!d.log) return; const k = 's' + d.log.slice(-1); put(at('matches/' + m.id), { ...d, [k]: d[k] - 1, log: d.log.slice(0, -1) }); },
   first(m, d) { put(at('matches/' + m.id), { ...d, first: d.first === 'a' ? 'b' : 'a' }); },
   flip() { flip = !flip; draw(); },
@@ -423,12 +564,12 @@ const ACT = {
 
   newcup() {
     const all = Object.values(cups()), k = liveId(), X = rulesOf(k), y = all.length ? Math.max(...all.map(c => +c.year || 0)) + 1 : new Date(Date.now() + 45 * 864e5).getFullYear();
-    view = null; F = { id: '', name: NAME, year: y, date: '', time: '', hours: 4, place: cup(k).place || '', note: '', f: Rules.clean(cup(k).format), t: teamsOf(k), live: !k || X.standing(matches(k, X)).champ ? 1 : 0, first: !k, code: newCode() }; go('settings1');
+    view = null; F = { id: '', name: NAME, year: y, date: '', time: '', hours: 4, place: cup(k).place || '', note: '', f: Rules.clean(cup(k).format), t: teamsOf(k), e: entryOf(k), live: !k || X.standing(matches(k, X)).champ ? 1 : 0, first: !k, code: newCode() }; go('settings1');
     if (k && !practice) { const f = F; api('rpc/lctt_codes', { p_token: me.token, p_cup: k, p_code: null }).then(c => { if (F === f && !f.ownCode && c) { f.code = c; const box = $('t-code'); if (box) box.value = c; draw(); } }).catch(() => {}); }
   },
   editcup(m, d, e) {
     const c = cup(e.id), t = c.start && new Date(c.start), p = n => String(n).padStart(2, '0');
-    F = { id: e.id, name: c.name || NAME, year: c.year, date: t ? `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}` : '', time: t ? `${p(t.getHours())}:${p(t.getMinutes())}` : '', hours: c.hours || 4, place: c.place || '', note: c.note || '', f: Rules.clean(c.format), lock: started(e.id), t: teamsOf(e.id) }; F.t0 = JSON.stringify(F.t); go('settings1');
+    F = { id: e.id, name: c.name || NAME, year: c.year, date: t ? `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}` : '', time: t ? `${p(t.getHours())}:${p(t.getMinutes())}` : '', hours: c.hours || 4, place: c.place || '', note: c.note || '', f: Rules.clean(c.format), lock: started(e.id), t: teamsOf(e.id), e: entryOf(e.id) }; F.t0 = JSON.stringify(F.t); F.e0 = JSON.stringify(F.e); go('settings1');
   },
   addround() { const r = F.f.rounds, l = r.at(-1); r.push({ ...l, p: Math.min(20, l.p + 1) }); draw(); },
   rmround(m, d, e) { F.f.rounds.splice(+e.i, 1); draw(); },
@@ -445,15 +586,18 @@ const ACT = {
     const c = { name, year, start, hours: +F.hours, place: F.place.trim(), note: F.note.trim(), format: f, was: shift ? old.start : (old && old.was) || 0 };
     $('toast').textContent = '';
     if (old && !F.lock && JSON.stringify(f) !== JSON.stringify(Rules.clean(old.format))) { let n = 0; for (const p of every()) if (p.startsWith('c/' + k + '/matches/') && (doc(p).a || doc(p).b)) { save(p, {}); n++; } if (n) toast('The format changed, so the lineups were cleared.'); }
-    if (!F.id && !/^\d{4}$/.test(F.code)) return toast('The captain code needs 4 digits.');
+    if (!F.id && !/^\d{4}$/.test(F.code)) return toast('The code needs 4 digits.');
     fixLeads(); const code = F.id ? '' : F.code, now = F.t, was = F.t0 && JSON.parse(F.t0); let moved = false;
     save('cups/' + k, c); if (!old && +F.live) save('settings/app', { current: k });
-    for (const t of ['a', 'b']) { const x = now[t]; if (was && JSON.stringify(x) === JSON.stringify(was[t])) continue; if (was && (was[t].cap !== x.cap || was[t].vice !== x.vice)) moved = true; save('c/' + k + '/teams/' + t, { name: x.name.trim(), players: x.players.map(p => p.trim()), cap: x.cap, vice: x.vice }); }
+    if (Rules.isEvent(f)) {
+      const size = f.mode === 'd' ? 2 : 1, x = old && Rules.isEvent(old.format) ? doc('c/' + k + '/teams/a') || {} : {}, same = old && Rules.typeOf(old.format) === Rules.typeOf(f) && Rules.clean(old.format).n === f.n;
+      if (!old || !same || F.e0 !== JSON.stringify(F.e)) save('c/' + k + '/teams/a', { name: '', players: F.e.slice(0, f.n * size).map(p => p.trim()), order: same && x.order || [] });
+    } else for (const t of ['a', 'b']) { const x = now[t]; if (old && !Rules.isEvent(old.format) && was && JSON.stringify(x) === JSON.stringify(was[t])) continue; if (was && !Rules.isEvent(old.format) && (was[t].cap !== x.cap || was[t].vice !== x.vice)) moved = true; save('c/' + k + '/teams/' + t, { name: x.name.trim(), players: x.players.map(p => p.trim()), cap: x.cap, vice: x.vice }); }
     F = null; lastTab = 'admin'; if (code) { L = { id: k, code: '' }; loadCode(code); }
     if (!old || (start && !old.start)) { share('invite', k, c); card.fresh = !old; draw(); } else if (shift || (old.place || '') !== c.place && start) share('moved', k, c, shift ? old.start : 0); else { toast(moved ? 'Saved. Tell the new captain the captain code, or make a new one in Captain code.' : 'Saved.'); go('admin'); }
   },
   golive(m, d, e) { save('settings/app', { current: e.id }); toast(label(cup(e.id)) + ' is live now.'); },
-  wipe(m, d, e) { if (!twice('wipe' + e.id)) return; for (const p of every()) if (p.startsWith('c/' + e.id + '/matches/')) save(p, {}); toast('Scores and lineups cleared.'); },
+  wipe(m, d, e) { if (!twice('wipe' + e.id)) return; for (const p of every()) if (p.startsWith('c/' + e.id + '/matches/')) save(p, {}); toast('Scores cleared.'); },
   drop(m, d, e) {
     if (!twice('drop' + e.id)) return; const c = cup(e.id), tell = !started(e.id), wasLive = e.id === liveId();
     save('cups/' + e.id, { ...c, gone: true }); if (wasLive) save('settings/app', liveId() ? { current: liveId() } : {});
@@ -470,31 +614,34 @@ document.addEventListener('input', ev => { const k = ev.target.dataset.f; if (!F
   const { t, i } = ev.target.dataset, val = ev.target.value;
   if (k === 'tname') { F.t[t].name = val; return; }
   if (k === 'code') { F.code = val.trim(); F.ownCode = true; return; }
+  if (k === 'entry') { F.e[+i] = val; return; }
   if (k === 'player') { F.t[t].players[+i] = val; for (const o of document.querySelectorAll(`[data-o="${t}${i}"]`)) o.textContent = val.trim() || COLOR[t] + ' ' + (+i + 1); return; }
-  F[k] = val;
+  F[k] = val; if (k === 'name' || k === 'year' || k === 'date') setTimeout(() => { if (F && $('f-link')) $('f-link').textContent = formLink(); });
   if (k === 'year') F.typed = true;
   if (k === 'date' && !F.typed && !F.id && /^20\d\d-/.test(F.date)) { F.year = F.date.slice(0, 4); $('f-year').value = F.year; } });
 document.addEventListener('change', ev => {
   const s = ev.target, k = s.dataset.f;
   if (F && k && s.tagName === 'SELECT') {
     if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
-    if (k === 'cap' || k === 'vice') { const x = F.t[s.dataset.t], other = k === 'cap' ? 'vice' : 'cap', v = +s.value; if (x[other] === v) x[other] = x[k]; x[k] = v; }
-    else if (s.dataset.r) F.f.rounds[+s.dataset.r][s.dataset.k] = +s.value; else if (['pairs', 'final', 'decider'].includes(k)) F.f[k] = s.value === '1'; else if (k in F.f) F.f[k] = +s.value; else F[k] = +s.value;
+    if (k === 'type') F.f = Rules.preset(s.value);
+    else if (k === 'best' && F.f.bestF === F.f.best) F.f.best = F.f.bestF = +s.value;
+    else if (k === 'cap' || k === 'vice') { const x = F.t[s.dataset.t], other = k === 'cap' ? 'vice' : 'cap', v = +s.value; if (x[other] === v) x[other] = x[k]; x[k] = v; }
+    else if (s.dataset.r) F.f.rounds[+s.dataset.r][s.dataset.k] = +s.value; else if (['pairs', 'final', 'decider', 'third'].includes(k)) F.f[k] = s.value === '1'; else if (k in F.f) F.f[k] = +s.value; else F[k] = +s.value;
     fixLeads(); force = true; draw(); force = false; return;
   }
   const { team: t, i } = ev.target.dataset; if (!t) return;
-  const v = ev.target.value.trim(), cur = team(t), players = Array.from({ length: Math.max(R.f.n, (cur.players || []).length) }, (_, k) => (cur.players || [])[k] || '');
+  const v = ev.target.value.trim(), cur = team(t), players = Array.from({ length: Math.max(R.ev ? R.people : R.f.n, (cur.players || []).length) }, (_, k) => (cur.players || [])[k] || '');
   if (i !== undefined) players[+i] = v;
   put(at('teams/' + t), { ...cur, name: i === undefined ? v : cur.name || '', players });
 });
 document.addEventListener('submit', async ev => {
   ev.preventDefault();
-  if (ev.target.id === 'setcode') { const v = $('own').value.trim(); if (!/^\d{4}$/.test(v)) return toast('The code needs 4 digits.'); if (await loadCode(v) || practice) { if ($('own')) $('own').value = ''; toast('The captain code is now ' + v + '.'); } return; }
+  if (ev.target.id === 'setcode') { const v = $('own').value.trim(); if (!/^\d{4}$/.test(v)) return toast('The code needs 4 digits.'); if (await loadCode(v) || practice) { if ($('own')) $('own').value = ''; toast('The code is now ' + v + '.'); } return; }
   if (ev.target.id !== 'login') return;
-  const b = $('enter'), k = id(), code = $('code') && $('code').value.trim(); b.disabled = true;
+  const b = $('enter'), k = id(), code = $('code') && $('code').value.trim(), side = code && ev.target.elements.team ? ev.target.elements.team.value : 'a'; b.disabled = true;
   try {
-    const x = code ? await api('rpc/lctt_code', { p_cup: k, p_code: code, p_team: ev.target.elements.team.value }) : await api('rpc/lctt_login', { p_name: 'admin', p_password: $('pw').value });
-    if (x.token) { setMe(code ? { name: ev.target.elements.team.value, token: x.token, cup: k } : { name: 'admin', token: x.token }); toast(code ? 'Signed in. You can pick players and keep score.' : 'Signed in as admin.'); return go(code ? lastTab : 'admin'); }
+    const x = code ? await api('rpc/lctt_code', { p_cup: k, p_code: code, p_team: side }) : await api('rpc/lctt_login', { p_name: 'admin', p_password: $('pw').value });
+    if (x.token) { setMe(code ? { name: side, token: x.token, cup: k } : { name: 'admin', token: x.token }); toast(code ? R.ev ? 'Signed in. You can keep score.' : 'Signed in. You can pick players and keep score.' : 'Signed in as admin.'); return go(code ? lastTab : 'admin'); }
     toast(x.error === 'wait' ? (code ? 'Too many wrong tries. Try again later, or ask the admin for a new code.' : 'Too many wrong tries. Wait a minute and try again.') : code ? 'That code is not right for this tournament.' : 'That password is not right.');
   } catch { toast('Could not reach the server. Try again.'); }
   b.disabled = false;

@@ -92,6 +92,12 @@ a.btn{display:inline-grid;place-items:center;color:inherit;text-decoration:none}
 .whos input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}.whos span{display:grid;align-content:center;min-height:74px;padding:8px 12px;border:2px solid var(--line);border-radius:8px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}.whos small{font-weight:500;font-size:13px}
 .whos .a :checked+span{background:var(--a);border-color:var(--a);color:#fff}.whos .b :checked+span{background:var(--b);border-color:var(--b);color:#fff}.whos :focus-visible+span{outline:3px solid var(--ball);outline-offset:2px}
 p.big{font-size:60px!important;letter-spacing:.1em}
+.ev .half .num{font-size:clamp(84px,20vw,190px)}.side .num small{font-size:17px;color:var(--dim)}.who small{font-size:16px}
+.entry{display:grid;gap:8px}.entry>div{display:grid;grid-template-columns:28px 1fr;gap:8px;align-items:center}.entry>div:has(input+input){grid-template-columns:28px 1fr 1fr}
+.gset{display:grid;gap:8px}.gset>div{display:grid;grid-template-columns:70px 1fr 1fr;gap:10px;align-items:end}.gset>div>span{align-self:center}.gset b{overflow-wrap:anywhere;line-height:1.2}.gset input{width:100%;min-height:52px;font-size:24px;font-weight:700;text-align:center;border:2px solid var(--line);border-radius:8px;background:none}
+.bracket{display:flex;gap:18px;overflow-x:auto;padding-bottom:10px}.col{flex:0 0 210px;display:flex;flex-direction:column;justify-content:space-around;gap:12px}.col h3{align-self:start;margin-bottom:auto}.col::after{content:"";margin-top:auto}
+.bm{display:grid;gap:3px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;color:inherit;text-decoration:none}.bm.live{border:3px solid var(--ball)}.bm small{color:var(--dim)}.bm span{display:flex;justify-content:space-between;gap:8px;overflow-wrap:anywhere}.bm .won{font-weight:700}.thru td:first-child{box-shadow:inset 4px 0 var(--ball);padding-left:10px}
+body:has(.ump) #toast{bottom:auto;top:58px}
 /* overlays */
 #over:empty{display:none}#over>*{position:fixed;z-index:20;inset:0}
 .sheet{background:var(--bg);overflow:auto;padding:18px 16px 32px}.sheet>*{max-width:720px;margin:auto;display:grid;gap:20px}
@@ -117,6 +123,7 @@ p.big{font-size:60px!important;letter-spacing:.1em}
 <div id="over"></div>
 <div id="toast" role="status"></div>
 <script src="rules.js"></script>
+<script src="events.js"></script>
 <script src="config.js"></script>
 <script src="poster.js"></script>
 <script src="app.js"></script>

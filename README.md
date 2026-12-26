@@ -6,7 +6,18 @@ Live scoring for a yearly Laver Cup style team event. The standard format is 2 t
 - **Matches**: lineups checked against the rules, a one-tap legal draw for rounds 1 to 4, and a full-screen umpire view with undo and serve tracking
 - **Teams**, **MVP** and **Rules**
 - **Admin**: create, edit, delete and switch tournaments; set name, year, date, venue and the whole format
-- **Sharing**: a link per tournament (`#2027`), calendar file with reminders, and one-page pictures for invites, reminders, new dates and cancellations
+- **Sharing**: a link per tournament (`#delaware-smash-2027`), calendar file with reminders, and one-page pictures for invites, reminders, new dates and cancellations
+
+## Tournament types
+
+Chosen when the admin creates a tournament, each with its own options:
+
+- Laver Cup style (two teams)
+- Singles or doubles knockout (2 to 32 entries, byes for the top seeds)
+- Singles or doubles round robin (3 to 12)
+- Singles or doubles groups, then knockout (6 to 32)
+
+Events start from the ITTF laws: games to 11, win by 2, serve every 2 points. Group order follows the ITTF method.
 
 ## Files
 
@@ -14,6 +25,7 @@ Live scoring for a yearly Laver Cup style team event. The standard format is 2 t
 | --- | --- |
 | `rules.js` | Format, scoring, lineup limits, clinch and tie-break logic (no page code) |
 | `poster.js` | Draws the shareable pictures |
+| `events.js` | Knockout, round robin and group events: brackets, tables and match rules |
 | `app.js` | Screens, actions and database sync |
 | `index.html` | Page shell and styles |
 | `config.js` | Supabase address and public key |
@@ -25,7 +37,7 @@ Live scoring for a yearly Laver Cup style team event. The standard format is 2 t
 
 ## Live site
 
-GitHub Pages publishes `main` at https://delaware-smash.github.io/
+GitHub Pages publishes `main` at https://delaware-sports.github.io/
 
 - Anyone with the link watches live, with no sign-in.
 - One admin password manages tournaments and can change everything.

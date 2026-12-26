@@ -132,13 +132,14 @@ end $$;
 
 -- The only way to change anything. The admin can change everything. A captain or vice captain
 -- can change the scores and lineups of their tournament, and the players of their own team.
+-- In singles and doubles events the scorers use the same sign-in, as team a, whose list holds everyone.
 create or replace function public.lctt_write(p_token text, p_path text, p_data jsonb) returns bigint
 language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare r bigint; boss boolean := lctt_is_admin(p_token); k jsonb; old jsonb; c text; t text;
 begin
   if not boss then k := lctt_who(p_token); if k is null then raise exception 'signed_out' using errcode = '28000'; end if; end if;
   if p_path is null or p_data is null
-     or p_path !~ '^(settings/app|cups/[a-z0-9]{1,20}|c/[a-z0-9]{1,20}/(teams/[ab]|matches/(r[1-8][sd][1-6]|tb)))$'
+     or p_path !~ '^(settings/app|cups/[a-z0-9]{1,20}|c/[a-z0-9]{1,20}/(teams/[ab]|matches/[a-z0-9]{1,12}))$'
      or jsonb_typeof(p_data) <> 'object' or length(p_data::text) > 4000 then
     raise exception 'bad_data' using errcode = '22023';
   end if;

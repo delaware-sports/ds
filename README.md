@@ -28,15 +28,15 @@ GitHub Pages publishes `main` at https://vharsh62-bot.github.io/LCTT/
 
 - Anyone with the link watches live, with no sign-in.
 - One admin password manages tournaments and can change everything.
-- Each team's captain and vice captain (the first two players unless the admin picks others) get a private link, with no password.
-  It lets them change scores and lineups in that tournament, and the players of their own team. Anyone holding the link has that access,
-  so send it privately. The admin can replace it at any time.
+- Each team has a 4-digit captain code per tournament, set when the admin creates it. The captain and vice captain (the first two
+  players unless the admin picks others) sign in with it. It lets them change scores and lineups in that tournament, and the players
+  of their own team. Wrong tries pause new sign-ins, but four digits are still a light lock: the admin can make a new code at any time.
 
 ## Database
 
 Supabase, in tables starting with `lctt_`. Run `supabase/setup.sql` once in the SQL Editor after putting the admin
 password at the top. Run it again to change the password; scores are kept. Never commit real passwords here.
-The key in `config.js` is public by design: it can only read. Saving goes through `lctt_write`, which needs the admin's sign-in or a captain's link.
+The key in `config.js` is public by design: it can only read. Saving goes through `lctt_write`, which needs the admin's sign-in or a captain's code.
 The admin creates the first tournament in the app; nothing is shown before that.
 Until the tables exist, the site runs in practice mode and keeps scores on that device only.
 Use one scorer per match: if two people score the same match at once, the last tap wins.

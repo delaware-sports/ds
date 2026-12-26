@@ -75,19 +75,8 @@ async function refresh() {
   }
   draw();
 }
-// me: the admin { name:'admin', token }, or a captain { name:'a1', token, cup } from a private link (1 captain, 2 vice captain)
+// me: the admin { name:'admin', token }, or a team's captain or vice captain { name:'a'|'b', token, cup } after entering the team code
 function setMe(v) { me = v; store.set('lctt_scorer', v); }
-const KEY = /^#key-([0-9a-f]{32})$/;
-async function openKey() {
-  const k = (location.hash.match(KEY) || [])[1]; if (!k) return;
-  history.replaceState(null, '', location.pathname + location.search + '#board');      // keep the private link out of the address bar
-  if (practice) return toast('Captain links work once the live database is set up.');
-  if (me && me.name === 'admin') return toast('You are signed in as admin already, so this captain link was not used.');
-  try {
-    const x = await api('rpc/lctt_who', { p_key: k }); if (!x) return toast('This captain link no longer works. Ask the admin for a new one.');
-    setMe({ name: x.role, token: k, cup: x.cup }); view = x.cup; go('cup-' + x.cup); draw(); toast('You can now pick players and keep score on this phone.');
-  } catch { history.replaceState(null, '', location.pathname + location.search + '#key-' + k); toast('Could not check the captain link. Reload the page to try again.'); }
-}
 function startPractice() {               // the database has not been set up yet
   practice = true; note = 'Practice mode: everything stays on this device until the live database is set up.';
   const load = () => { for (const k in server) delete server[k]; Object.assign(server, store.get('lctt2') || {}); loaded = true; draw(); };
@@ -95,10 +84,10 @@ function startPractice() {               // the database has not been set up yet
   addEventListener('storage', load); load();
 }
 async function connect() {
-  const saved = store.get('lctt_scorer'); setMe(saved && (saved.name === 'admin' || (/^[ab][12]$/.test(saved.name) && saved.cup)) ? saved : null); draw();
+  const saved = store.get('lctt_scorer'); setMe(saved && (saved.name === 'admin' || (/^[ab]$/.test(saved.name) && saved.cup)) ? saved : null); draw();
   backend = { async write(path, data) { take([{ path, data, rev: await api('rpc/lctt_write', { p_token: me && me.token, p_path: path, p_data: data }) }]); } };
-  await refresh(); await openKey(); if (practice) return;
-  if (me && me.cup) api('rpc/lctt_who', { p_key: me.token }).then(x => { if (!x) { setMe(null); draw(); toast('Your captain access was changed. Ask the admin for a new link.'); } }).catch(() => {});
+  await refresh(); if (practice) return;
+  if (me && me.cup) api('rpc/lctt_who', { p_key: me.token }).then(x => { if (!x) { setMe(null); draw(); toast('The captain code was changed. Ask the admin for the new one.'); } }).catch(() => {});
   setInterval(() => { if (!document.hidden) refresh(); }, 10000);      // safety net under the instant updates
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   addEventListener('online', refresh);
@@ -119,7 +108,7 @@ const names = (t, d, m) => d && d[t] && d[t].length ? d[t].map(i => pname(t, i))
 // Captain and vice captain: player numbers, the first two unless the admin picks others.
 const leads = x => { const c = Number.isInteger(x && x.cap) ? x.cap : 0, v = Number.isInteger(x && x.vice) && x.vice !== c ? x.vice : c ? 0 : 1; return [c, v]; };
 const badge = (t, i) => ['Captain', 'Vice captain'][leads(team(t)).indexOf(i)] || '';
-const mine2 = t => admin() || !!me && me.name[0] === t;       // whose players this person may change
+const mine2 = t => admin() || !!me && me.name === t;       // whose players this person may change
 const pl = (n, w) => n + ' ' + w + (n === 1 ? '' : w === 'match' ? 'es' : 's');
 const rname = r => R.f.final && r === R.last ? 'Final' : 'Round ' + r;
 const title = m => m.tb ? 'Deciding singles' : (m.final ? 'Championship ' : 'Round ' + m.round + ' ') + (m.kind === 's' ? 'singles ' : 'doubles ') + m.n;
@@ -190,8 +179,8 @@ function story(s, D) {
   return `${esc(tname(t))} lead by ${Math.abs(s.a - s.b)} and need ${R.need - s[t]} more`;
 }
 const status = () => { if (note) return note; if (!me) return 'You are watching live.'; if (me.name === 'admin') return 'Signed in as admin.';
-  const t = me.name[0], n = +me.name[1] - 1, x = doc('c/' + me.cup + '/teams/' + t) || {}, i = leads(x)[n]; return `${(x.players || [])[i] || COLOR[t] + ' ' + (i + 1)}, ${n ? 'vice captain' : 'captain'} of ${x.name || 'Team ' + COLOR[t]}. You can pick players and keep score.`; };
-const who = () => !ready() ? '' : `${view ? `<div class="row who-am"><b>${id() in cups() ? 'You are viewing ' + esc(label(cup())) + ', not the live tournament.' : ''}</b><a class="btn" href="#cup-live">Go to the live one</a></div>` : ''}<div class="row who-am"><span class="dim">${late ? 'Connection lost. Showing the last scores received and trying again.' : esc(status())}</span><span class="row">${admin() ? '<button class="btn main" id="adm" data-go="admin">Admin</button>' : ''}${practice ? '' : me ? '<button class="btn" id="out" data-act="signout">Sign out</button>' : '<button class="btn" id="in" data-go="signin">Admin sign in</button>'}</span></div>`;
+  return 'Signed in as captain of ' + ((doc('c/' + me.cup + '/teams/' + me.name) || {}).name || 'Team ' + COLOR[me.name]) + '. You can pick players and keep score.'; };
+const who = () => !ready() ? '' : `${view ? `<div class="row who-am"><b>${id() in cups() ? 'You are viewing ' + esc(label(cup())) + ', not the live tournament.' : ''}</b><a class="btn" href="#cup-live">Go to the live one</a></div>` : ''}<div class="row who-am"><span class="dim">${late ? 'Connection lost. Showing the last scores received and trying again.' : esc(status())}</span><span class="row">${admin() ? '<button class="btn main" id="adm" data-go="admin">Admin</button>' : ''}${practice ? '' : me ? '<button class="btn" id="out" data-act="signout">Sign out</button>' : '<button class="btn" id="in" data-go="signin">' + (liveId() ? 'Captain sign in' : 'Admin sign in') + '</button>'}</span></div>`;
 const save8 = c => !ahead(c) ? '' : `<section><h2>Save the date</h2><p>${esc(day(c.start))}, ${esc(clock(c.start))}${c.place ? '<br>' + esc(c.place) : ''}${c.note ? '<br><span class="dim">' + esc(c.note) + '</span>' : ''}</p><div class="row" style="margin-top:12px"><button class="btn main" id="ics" data-act="ics">Add to my calendar</button><a class="btn" href="${esc(gcal(id(), c))}" target="_blank" rel="noopener">Google Calendar</a><button class="btn" id="inv" data-act="invite">Share the invite</button></div><p class="dim" style="margin-top:8px">Add to my calendar also sets reminders for a week, a day and two hours before.</p></section>`;
 const V = {
   none() { return `<div class="table"><section class="half a"></section><section class="half b"></section><div class="net"></div><h1>${NAME}</h1><p class="say">${admin() ? 'Create the tournament to get started' : 'The next tournament will show up here'}</p></div><div class="wrap">${admin() ? '<div class="row"><button class="btn main" id="new" data-act="newcup">Create a tournament</button></div>' : ''}${who()}</div>`; },
@@ -232,7 +221,7 @@ const V = {
     ${n === R.last && s.tied ? `<section><h3>Tie-breaker</h3><div class="list" style="margin-top:10px">${card1(R.DECIDER, D)}</div></section>` : ''}</div>`;
   },
   teams() {
-    return `<div class="wrap"><div><h2>Teams</h2><p class="dim">${R.f.n} players a side.${canWrite ? ' Names save when you leave the box and update everywhere.' : ''}${canWrite && !admin() ? ' You can change your own team.' : ''}</p></div>${admin() && canWrite ? `<div class="row"><button class="btn" id="cl" data-act="links" data-id="${id()}">Captain links</button><button class="btn" id="cc" data-act="editcup" data-id="${id()}">Change captains</button></div>` : ''}<div class="two">${['a', 'b'].map(t => `<section class="team ${t}"><label>Team<input id="tn-${t}" data-team="${t}" maxlength="24" autocomplete="off" placeholder="Team ${COLOR[t]}" value="${esc(team(t).name || '')}"${mine2(t) ? off() : ' disabled'}></label>${R.N.map(i => `<label><span>Player ${i + 1}${badge(t, i) ? `<small>${badge(t, i)}</small>` : ''}</span><input id="p-${t}${i}" data-team="${t}" data-i="${i}" maxlength="24" autocomplete="off" placeholder="${COLOR[t]} ${i + 1}" value="${esc((team(t).players || [])[i] || '')}"${mine2(t) ? off() : ' disabled'}></label>`).join('')}</section>`).join('')}</div></div>`;
+    return `<div class="wrap"><div><h2>Teams</h2><p class="dim">${R.f.n} players a side.${canWrite ? ' Names save when you leave the box and update everywhere.' : ''}${canWrite && !admin() ? ' You can change your own team.' : ''}</p></div>${admin() && canWrite ? `<div class="row"><button class="btn" id="cl" data-act="links" data-id="${id()}">Captain codes</button><button class="btn" id="cc" data-act="editcup" data-id="${id()}">Change captains</button></div>` : ''}<div class="two">${['a', 'b'].map(t => `<section class="team ${t}"><label>Team<input id="tn-${t}" data-team="${t}" maxlength="24" autocomplete="off" placeholder="Team ${COLOR[t]}" value="${esc(team(t).name || '')}"${mine2(t) ? off() : ' disabled'}></label>${R.N.map(i => `<label><span>Player ${i + 1}${badge(t, i) ? `<small>${badge(t, i)}</small>` : ''}</span><input id="p-${t}${i}" data-team="${t}" data-i="${i}" maxlength="24" autocomplete="off" placeholder="${COLOR[t]} ${i + 1}" value="${esc((team(t).players || [])[i] || '')}"${mine2(t) ? off() : ' disabled'}></label>`).join('')}</section>`).join('')}</div></div>`;
   },
   players(D) {
     const rows = R.players(D), top = rows[0];
@@ -250,7 +239,7 @@ const V = {
     return `<div class="wrap"><h2>All tournaments</h2><div class="list">${Object.keys(all).sort((a, b) => all[b].year - all[a].year || (all[b].start || 0) - (all[a].start || 0)).map(k => cupCard(k, all[k], live, false)).join('')}</div></div>`;
   },
   admin() {
-    if (!admin()) return `<div class="wrap"><h2>Admin</h2><p>Sign in with the admin password to create and change tournaments.</p><p><button class="btn main" id="in" data-go="signin">Sign in</button></p></div>`;
+    if (!admin()) return `<div class="wrap"><h2>Admin</h2><p>Sign in with the admin password to create and change tournaments.</p><p><button class="btn main" id="in" data-go="signin-admin">Sign in</button></p></div>`;
     const all = cups(), live = liveId();
     return `<div class="wrap"><div><h2>Admin</h2><p class="dim">The live tournament is the one everybody sees first. Captains and vice captains can only update their own tournament.${live ? '' : ' Start by creating one: the banner, link and reminders come right after.'}</p></div><div class="row"><button class="btn main" id="new" data-act="newcup">Create a tournament</button></div><div class="list">${Object.keys(all).sort((a, b) => (b === live) - (a === live) || all[b].year - all[a].year).map(k => cupCard(k, all[k], live, true)).join('')}</div></div>`;
   }
@@ -259,27 +248,33 @@ function cupCard(k, c, live, edit) {
   const X = rulesOf(k), D = matches(k, X), s = X.standing(D), nm = t => (doc('c/' + k + '/teams/' + t) || {}).name || 'Team ' + COLOR[t];
   const b = (act, text, x = '') => `<button class="btn" id="${act}-${k}" data-act="${act}" data-id="${k}"${x}>${text}</button>`, sure = (a, t, u) => armed === a + k ? u : t;
   return `<article class="m ${k === live ? 'live' : ''}"><div class="top"><b>${k === live ? 'Live tournament' : s.champ ? 'Finished' : started(k) ? 'Under way' : 'Upcoming'}</b><span>${pl(X.last, 'round')}, ${pl(X.MATCHES.length, 'match')}</span></div><h3>${esc(label(c))}</h3><p>${c.start ? esc(day(c.start) + ', ' + clock(c.start)) : 'No date yet'}${c.place ? '<br>' + esc(c.place) : ''}</p>${started(k) ? `<p><b>${s.champ ? esc(nm(s.champ)) + ' won ' : ''}${s.champ === 'b' ? s.b + '–' + s.a : s.a + '–' + s.b}</b></p>` : ''}
-  <div class="row"><a class="btn" href="#cup-${k}">Open</a>${edit ? `<button class="btn main" id="ed-${k}" data-act="editcup" data-id="${k}">Edit</button>${c.start ? b('banner', 'Banner and reminders') : ''}${b('links', 'Captain links')}` : ''}</div>${edit ? `<div class="row">${k === live ? '' : b('golive', 'Make live')}${started(k) ? b('wipe', sure('wipe', 'Clear scores', 'Tap again to clear')) : ''}${b('drop', sure('drop', 'Delete', 'Tap again to delete'))}</div>` : ''}</article>`;
+  <div class="row"><a class="btn" href="#cup-${k}">Open</a>${edit ? `<button class="btn main" id="ed-${k}" data-act="editcup" data-id="${k}">Edit</button>${c.start ? b('banner', 'Banner and reminders') : ''}${b('links', 'Captain codes')}` : ''}</div>${edit ? `<div class="row">${k === live ? '' : b('golive', 'Make live')}${started(k) ? b('wipe', sure('wipe', 'Clear scores', 'Tap again to clear')) : ''}${b('drop', sure('drop', 'Delete', 'Tap again to delete'))}</div>` : ''}</article>`;
 }
 
-const SIGNIN = () => `<div class="sheet" role="dialog" aria-label="Admin sign in"><form id="login"><div><h2>Admin sign in</h2><p class="dim">Only the admin needs a password. Captains and vice captains open the private link the admin sent them. Everyone else can watch without signing in.</p></div><label class="pw"><b>Password</b><input id="pw" type="password" autocomplete="current-password" maxlength="72" required></label><div class="row"><button class="btn main" id="enter">Sign in</button><button type="button" class="btn" id="back" data-go="back">Cancel</button></div></form></div>`;
+let boss = false;                                              // showing the admin password box
+const SIGNIN = () => { const ad = boss || location.hash === '#signin-admin' || !(id() in cups()); return `<div class="sheet" role="dialog" aria-label="Sign in"><form id="login">${ad
+  ? `<div><h2>Admin sign in</h2><p class="dim">Creates and changes tournaments.</p></div><label class="pw"><b>Password</b><input id="pw" type="password" autocomplete="current-password" maxlength="72" required></label>`
+  : `<div><h2>Captain sign in</h2><p>${esc(label(cup()))}. Captains and vice captains enter their team’s 4-digit code. Everyone else can watch without signing in.</p></div><label class="pw code"><b>Team code</b><input id="code" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required></label>`}
+  <div class="row"><button class="btn main" id="enter">Sign in</button><button type="button" class="btn" id="back" data-go="back">Cancel</button>${ad ? '' : '<button type="button" class="btn" id="boss" data-act="boss">I am the admin</button>'}</div></form></div>`; };
 
-/* ---------- private captain links, for the admin only ---------- */
-let L = null;                                                 // { id, keys }
-const ROLES = ['a1', 'a2', 'b1', 'b2'];
-async function loadLinks(p_reset) {
-  if (practice) return; const k = L.id;
-  try { const keys = await api('rpc/lctt_links', { p_token: me.token, p_cup: k, p_reset: p_reset || null }); if (L && L.id === k) { L.keys = keys; draw(); } }
-  catch (e) { if (e.message === 'signed_out') { setMe(null); go(lastTab); } toast(e.message === 'signed_out' ? 'Please sign in again.' : 'Could not load the links. Check your connection and open this again.'); }
+/* ---------- captain codes: one per team per tournament, seen by the admin only ---------- */
+let L = null;                                                 // { id, codes: { a, b } }
+const newCode = not => { for (;;) { const n = String(1000 + crypto.getRandomValues(new Uint32Array(1))[0] % 9000); if (n !== not) return n; } };
+async function loadCodes(set) {                               // set: { a, b } to change; the database fills in any that are missing
+  if (practice) { const k = 'lctt_codes_' + L.id, c = { ...(store.get(k) || { a: newCode(), b: newCode() }), ...set }; store.set(k, c); L.codes = c; return draw(); }
+  const k = L.id;
+  try { const codes = await api('rpc/lctt_codes', { p_token: me.token, p_cup: k, p_a: (set && set.a) || null, p_b: (set && set.b) || null }); if (L && L.id === k) { L.codes = codes; draw(); } return true; }
+  catch (e) { if (e.message === 'signed_out') { setMe(null); go(lastTab); } toast(e.message === 'signed_out' ? 'Please sign in again.' : 'The captain codes did not save. Open Captain codes in Admin to try again.'); }
 }
+const CODES = () => ['a', 'b'].map(t => {
+  const x = doc('c/' + L.id + '/teams/' + t) || {}, [c, v] = leads(x).map(i => (x.players || [])[i] || COLOR[t] + ' ' + (i + 1)), tn = x.name || 'Team ' + COLOR[t];
+  const text = `Captain code for ${tn}, ${label(cup(L.id))}: ${L.codes[t]}\nFor ${c} (captain) and ${v} (vice captain) only. Open ${link(L.id)} , tap Captain sign in and enter the code to pick players and keep score.`;
+  return `<article class="m"><div class="side ${t}"><i></i><span>${esc(tn)}<br><span class="dim">${esc(c)} and ${esc(v)}</span></span><span class="num big">${esc(L.codes[t])}</span></div><div class="row"><a class="btn main" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">WhatsApp</a><button class="btn" id="cp-${t}" data-act="copycode" data-text="${esc(text)}">Copy</button><button class="btn" id="nc-${t}" data-act="newcode" data-t="${t}">${armed === 'nc' + t ? 'Tap again to replace' : 'New code'}</button></div></article>`;
+}).join('');
 function LINKS() {
-  const c = cup(L.id);
-  return `<div class="sheet" role="dialog" aria-label="Captain links"><div><div><h2>Captain links</h2><p>${esc(label(c))}. Send each person their own link privately. Whoever opens it can pick players and keep score, so do not post these in the group.</p></div>
-  ${practice ? '<p class="sum">Captain links work once the live database is set up.</p>' : !L.keys ? '<p>Loading the links</p>' : ROLES.map(role => {
-    const t = role[0], n = +role[1] - 1, x = doc('c/' + L.id + '/teams/' + t) || {}, i = leads(x)[n], nm = (x.players || [])[i] || COLOR[t] + ' ' + (i + 1), tn = x.name || 'Team ' + COLOR[t], what = n ? 'vice captain' : 'captain';
-    const url = location.origin + location.pathname + '#key-' + L.keys[role], text = `Hi ${nm}, you are ${what} of ${tn} for ${label(c)}. Open your private link to pick players and keep score. Please do not forward it: ${url}`;
-    return `<article class="m"><div class="side ${t}"><i></i><span>${esc(nm)}<br><span class="dim">${n ? 'Vice captain' : 'Captain'}, ${esc(tn)}</span></span><span></span></div><div class="row"><a class="btn main" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">WhatsApp</a><button class="btn" id="cp-${role}" data-act="copylink" data-text="${esc(text)}">Copy</button><button class="btn" id="nl-${role}" data-act="newlink" data-r="${role}">${armed === 'nl' + role ? 'Tap again to replace' : 'New link'}</button></div></article>`; }).join('')}
-  <p class="dim">New link switches off the old one. Choosing a different captain in Edit does that too.</p><div class="row"><button class="btn" id="back" data-go="back">Done</button></div></div></div>`;
+  return `<div class="sheet" role="dialog" aria-label="Captain codes"><div><div><h2>Captain codes</h2><p>${esc(label(cup(L.id)))}. Tell each team’s captain and vice captain their code, or send it privately. Do not post it in the group.</p></div>
+  ${practice ? '<p class="sum">Practice mode: captains can sign in once the live database is set up.</p>' : ''}${L.codes ? CODES() : '<p>Loading the codes</p>'}
+  <p class="dim">New code signs that team’s captains out and switches off the old code. Use it if you change a captain.</p><div class="row"><button class="btn" id="back" data-go="back">Done</button></div></div></div>`;
 }
 
 /* ---------- the tournament form: F holds what is typed until Save ---------- */
@@ -289,7 +284,7 @@ const upTo = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i), yesno
 const TEAMS = () => ['a', 'b'].map(t => {
   const x = F.t[t], nm = i => x.players[i].trim() || COLOR[t] + ' ' + (i + 1), opts = upTo(0, F.f.n - 1);
   const pick = (k, text) => `<label>${text}<select id="f-${k}${t}" data-f="${k}" data-t="${t}">${opts.map(i => `<option value="${i}" data-o="${t}${i}"${x[k] === i ? ' selected' : ''}>${esc(nm(i))}</option>`).join('')}</select></label>`;
-  return `<section class="tset"><h3 class="${t}t">Team ${COLOR[t]}</h3><label>Team name<input id="t-${t}" data-f="tname" data-t="${t}" maxlength="24" autocomplete="off" placeholder="Team ${COLOR[t]}" value="${esc(x.name)}"></label><div class="grid">${opts.map(i => `<label>Player ${i + 1}<input id="t-${t}${i}" data-f="player" data-t="${t}" data-i="${i}" maxlength="24" autocomplete="off" placeholder="${COLOR[t]} ${i + 1}" value="${esc(x.players[i])}"></label>`).join('')}</div><div class="grid">${pick('cap', 'Captain')}${pick('vice', 'Vice captain')}</div></section>`;
+  return `<section class="tset"><h3 class="${t}t">Team ${COLOR[t]}</h3><label>Team name<input id="t-${t}" data-f="tname" data-t="${t}" maxlength="24" autocomplete="off" placeholder="Team ${COLOR[t]}" value="${esc(x.name)}"></label><div class="grid">${opts.map(i => `<label>Player ${i + 1}<input id="t-${t}${i}" data-f="player" data-t="${t}" data-i="${i}" maxlength="24" autocomplete="off" placeholder="${COLOR[t]} ${i + 1}" value="${esc(x.players[i])}"></label>`).join('')}</div><div class="grid">${pick('cap', 'Captain')}${pick('vice', 'Vice captain')}</div>${F.codes ? `<label>Captain code (4 digits)<input id="t-code${t}" data-f="code" data-t="${t}" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(F.codes[t])}"></label>` : ''}</section>`;
 }).join('');
 const teamsOf = k => { const o = {}; for (const t of ['a', 'b']) { const x = (k && doc('c/' + k + '/teams/' + t)) || {}, [cap, vice] = leads(x); o[t] = { name: x.name || '', players: upTo(0, 9).map(i => (x.players || [])[i] || ''), cap, vice }; } return o; };
 function fixLeads() { for (const t of ['a', 'b']) { const x = F.t[t], n = F.f.n; if (x.cap >= n) x.cap = x.vice === 0 ? 1 : 0; if (x.vice >= n || x.vice === x.cap) x.vice = x.cap === 0 ? 1 : 0; } }
@@ -299,7 +294,7 @@ function FORM() {
   <div class="grid">${inp('name', 'Name', 'text', 'maxlength="40"')}${inp('year', 'Year', 'text', 'inputmode="numeric" maxlength="4"')}${inp('date', 'Date', 'date')}${inp('time', 'Start time', 'time')}<label>Lasts about${sel('hours', F.hours, upTo(1, 12).map(n => [n, pl(n, 'hour')]))}</label>${inp('place', 'Venue', 'text', 'maxlength="80"')}</div>
   ${inp('note', 'Message to players (optional)', 'text', 'maxlength="120" placeholder="Such as what to bring"')}
   <p class="dim">The invite and link are public, so think twice before entering a full home address.</p>
-  <div><h3>Teams</h3><p class="dim">The captain and vice captain can change their players and keep score, before and during the tournament. If you do not choose, the first two players are used.</p></div>${TEAMS()}
+  <div><h3>Teams</h3><p class="dim">The captain and vice captain can change their players and keep score, before and during the tournament. If you do not choose, the first two players are used. ${F.codes ? 'Both sign in with their team’s captain code.' : 'Their team code is under Captain codes in Admin.'}</p></div>${TEAMS()}
   <h3>Format</h3>${F.lock ? '<p><b>Scores have been entered, so the format is locked.</b> Clear the scores in Admin to change it.</p>' : ''}
   <div class="rset"><div class="dim"><span></span><span>Singles</span><span>Doubles</span><span>Points each</span><span></span></div>${f.rounds.map((r, i) => `<div><b>${f.final && i === f.rounds.length - 1 ? 'Final' : 'R' + (i + 1)}</b>${['s', 'd', 'p'].map(k => sel(k + i, r[k], k === 'p' ? upTo(1, 20) : upTo(0, 6), ` data-r="${i}" data-k="${k}" aria-label="Round ${i + 1} ${{ s: 'singles', d: 'doubles', p: 'points' }[k]}"${dis}`)).join('')}<button class="btn" id="rm${i}" data-act="rmround" data-i="${i}" aria-label="Remove round ${i + 1}"${f.rounds.length < 2 ? ' disabled' : dis}>×</button></div>`).join('')}</div>
   <div class="row"><button class="btn" id="addr" data-act="addround"${f.rounds.length > 7 ? ' disabled' : dis}>Add a round</button><button class="btn" id="std" data-act="standard"${dis}>Standard format</button></div>
@@ -313,11 +308,11 @@ function PLAN({ id: k, cup: c, fresh }) {
   const back = n => { const d = new Date(c.start); d.setDate(d.getDate() - n); return d.getTime(); };
   const rows = [[7, 'One week before'], [1, 'The day before'], [0, 'That morning']].filter(([n]) => !n || back(n) > Date.now());
   return `<section><h3>Reminders</h3><p>Players who tap Add to my calendar on the tournament page are reminded a week, a day and two hours before. For the group chat, send the Reminder picture on:</p><ul>${rows.map(([n, w]) => `<li><b>${w}:</b> ${esc(day(back(n)))}</li>`).join('')}</ul></section>
-  ${fresh && admin() ? `<section><h3>Next</h3><p>Send the captains and vice captains their private links, so they can manage players and keep score.</p><p style="margin-top:10px"><button class="btn main" id="tolinks" data-act="links" data-id="${k}">Captain links</button></p></section>` : ''}`;
+  ${fresh && admin() ? `<section><h3>Captain codes</h3><p>Tell these to the captains separately, not in the group. They can pick players and keep score with them.</p><div class="list" style="margin-top:10px">${L && L.id === k && L.codes ? CODES() : 'Saving the codes'}</div></section>` : ''}`;
 }
 function POSTER() {
   const wa = 'https://wa.me/?text=' + encodeURIComponent(message()), fixed = card.kind === 'cancelled';
-  return `<div class="sheet" role="dialog" aria-label="Share"><div><h2>${fixed ? 'Tell everyone it is off' : card.fresh ? esc(label(card.cup)) + ' is ready' : 'Share with the group'}</h2>${card.fresh ? '<p>Send the banner to your group now. The reminders and captain links are below it.</p>' : ''}${fixed ? '' : `<div class="pick">${['invite', 'reminder', ...(card.was || card.cup.was || card.kind === 'moved' ? ['moved'] : [])].map(k => `<button class="btn ${k === card.kind ? 'main' : ''}" id="k-${k}" data-act="kind" data-k="${k}" aria-pressed="${k === card.kind}">${k === 'invite' ? 'Invite' : k === 'reminder' ? 'Reminder' : 'New date'}</button>`).join('')}</div>`}
+  return `<div class="sheet" role="dialog" aria-label="Share"><div><h2>${fixed ? 'Tell everyone it is off' : card.fresh ? esc(label(card.cup)) + ' is ready' : 'Share with the group'}</h2>${card.fresh ? '<p>Send the banner to your group now. The reminders and captain codes are below it.</p>' : ''}${fixed ? '' : `<div class="pick">${['invite', 'reminder', ...(card.was || card.cup.was || card.kind === 'moved' ? ['moved'] : [])].map(k => `<button class="btn ${k === card.kind ? 'main' : ''}" id="k-${k}" data-act="kind" data-k="${k}" aria-pressed="${k === card.kind}">${k === 'invite' ? 'Invite' : k === 'reminder' ? 'Reminder' : 'New date'}</button>`).join('')}</div>`}
   ${pic ? `<img class="pic" src="${pic.url}" width="1080" height="1680" alt="${esc(message())}">` : '<p>Making the picture</p>'}
   <div class="row"><button class="btn main" id="shp" data-act="sharepic"${pic ? '' : ' disabled'}>Share the picture</button><button class="btn" id="svp" data-act="savepic"${pic ? '' : ' disabled'}>Save it</button><a class="btn" href="${esc(wa)}" target="_blank" rel="noopener">Text on WhatsApp</a><button class="btn" id="cpy" data-act="copymsg">Copy the text</button></div>
   <p class="msg">${esc(message())}</p>${fixed || !ahead(card.cup) ? '' : PLAN(card)}<div class="row"><button class="btn" id="back" data-go="back">Done</button></div></div></div>`;
@@ -368,13 +363,13 @@ function draw() {
   const none = ready() && !liveId() && !(doc('cups/' + id()) || {}).gone && !['admin', 'cups'].includes(tab);
   paint('view', none ? V.none() : V[tab](D, targ));
   paint('nav', TABS.map(([k, l]) => `<a href="#${k}" ${k === (tab === 'cup' ? 'board' : tab) ? 'aria-current="page"' : ''}>${l}</a>`).join(''));
-  paint('over', name === 'signin' && !me && !practice ? SIGNIN() : name === 'settings1' && F && admin() ? FORM() : name === 'links' && L && admin() ? LINKS() : name === 'poster' && card ? POSTER() : m && ready() && canWrite ? O[name](D, m) : '');
+  paint('over', name === 'signin' && !admin() ? SIGNIN() : name === 'settings1' && F && admin() ? FORM() : name === 'links' && L && admin() ? LINKS() : name === 'poster' && card ? POSTER() : m && ready() && canWrite ? O[name](D, m) : '');
   document.body.style.overflow = $('over').innerHTML ? 'hidden' : '';
   if (ready()) document.title = label(cup()).trim();
 }
 let lastHash = '';
-function route() { armed = ''; if (location.hash !== '#settings1') F = null; shown.over = null; if (document.activeElement) document.activeElement.blur(); draw(); const h = location.hash; if (V[h.slice(1).split('-')[0]] && lastHash && !O[lastHash.slice(1).split('-')[0]]) scrollTo(0, 0); lastHash = h || '#board'; }
-addEventListener('hashchange', () => { if (KEY.test(location.hash) && loaded) openKey().then(route); else route(); });
+function route() { armed = ''; boss = false; if (location.hash !== '#settings1') F = null; shown.over = null; if (document.activeElement) document.activeElement.blur(); draw(); const h = location.hash; if (V[h.slice(1).split('-')[0]] && lastHash && !O[lastHash.slice(1).split('-')[0]]) scrollTo(0, 0); lastHash = h || '#board'; }
+addEventListener('hashchange', route);
 const go = h => { location.hash = h; };
 function twice(k) { if (armed === k) { armed = ''; return true; } armed = k; draw(); setTimeout(() => { if (armed === k) { armed = ''; draw(); } }, 4000); return false; }
 
@@ -405,9 +400,10 @@ const ACT = {
   clear(m, d) { if (twice('clear')) { put(at('matches/' + m.id), { a: d.a, b: d.b }); go(lastTab); } },
   draw() { const D = matches(); if (R.MATCHES.some(m => R.early(m) && D[m.id] && (D[m.id].a || D[m.id].b)) && !twice('draw')) return; armed = ''; const x = R.draw(); for (const id in x) put(at('matches/' + id), x[id]); toast('The lineups are set.'); },
   ics() { const c = cup(), u = URL.createObjectURL(new Blob([ics(id(), c)], { type: 'text/calendar' })); download(u, label(c).replace(/[^\w ]+/g, '').trim().replace(/\s+/g, '-') + '.ics'); toast('Open the downloaded file to add it with its reminders.'); setTimeout(() => URL.revokeObjectURL(u), 60000); },
-  links(m, d, e) { L = { id: e.id, keys: null }; go('links'); loadLinks(); },
-  async copylink(m, d, e) { try { await navigator.clipboard.writeText(e.text); toast('Copied. Send it privately.'); } catch { toast('Could not copy. Use the WhatsApp button instead.'); } },
-  newlink(m, d, e) { if (twice('nl' + e.r)) loadLinks(e.r); },
+  links(m, d, e) { L = { id: e.id, codes: null }; go('links'); loadCodes(); },
+  async copycode(m, d, e) { try { await navigator.clipboard.writeText(e.text); toast('Copied. Send it privately.'); } catch { toast('Could not copy. Use the WhatsApp button instead.'); } },
+  newcode(m, d, e) { if (twice('nc' + e.t)) loadCodes({ [e.t]: newCode(L.codes[e.t === 'a' ? 'b' : 'a']) }); },
+  boss() { boss = true; shown.over = null; if (document.activeElement) document.activeElement.blur(); draw(); $('pw').focus(); },
   invite() { share('invite', id(), cup()); },
   banner(m, d, e) { share('invite', e.id, cup(e.id)); },
   kind(m, d, e) { card.kind = e.k; card.was = e.k === 'moved' ? card.cup.was || card.was : 0; paintCard(); },
@@ -421,7 +417,7 @@ const ACT = {
 
   newcup() {
     const all = Object.values(cups()), k = liveId(), X = rulesOf(k), y = all.length ? Math.max(...all.map(c => +c.year || 0)) + 1 : new Date(Date.now() + 45 * 864e5).getFullYear();
-    view = null; F = { id: '', name: NAME, year: y, date: '', time: '', hours: 4, place: cup(k).place || '', note: '', f: Rules.clean(cup(k).format), t: teamsOf(k), live: !k || X.standing(matches(k, X)).champ ? 1 : 0, first: !k }; go('settings1');
+    view = null; F = { id: '', name: NAME, year: y, date: '', time: '', hours: 4, place: cup(k).place || '', note: '', f: Rules.clean(cup(k).format), t: teamsOf(k), live: !k || X.standing(matches(k, X)).champ ? 1 : 0, first: !k, codes: (a => ({ a, b: newCode(a) }))(newCode()) }; go('settings1');
   },
   editcup(m, d, e) {
     const c = cup(e.id), t = c.start && new Date(c.start), p = n => String(n).padStart(2, '0');
@@ -442,11 +438,13 @@ const ACT = {
     const c = { name, year, start, hours: +F.hours, place: F.place.trim(), note: F.note.trim(), format: f, was: shift ? old.start : (old && old.was) || 0 };
     $('toast').textContent = '';
     if (old && !F.lock && JSON.stringify(f) !== JSON.stringify(Rules.clean(old.format))) { let n = 0; for (const p of every()) if (p.startsWith('c/' + k + '/matches/') && (doc(p).a || doc(p).b)) { save(p, {}); n++; } if (n) toast('The format changed, so the lineups were cleared.'); }
-    fixLeads(); const now = F.t, was = F.t0 && JSON.parse(F.t0); let moved = false;
+    if (F.codes && !['a', 'b'].every(t => /^\d{4}$/.test(F.codes[t]))) return toast('Each captain code needs 4 digits.');
+    if (F.codes && F.codes.a === F.codes.b) return toast('Give the two teams different captain codes.');
+    fixLeads(); const codes = F.codes, now = F.t, was = F.t0 && JSON.parse(F.t0); let moved = false;
     save('cups/' + k, c); if (!old && +F.live) save('settings/app', { current: k });
     for (const t of ['a', 'b']) { const x = now[t]; if (was && JSON.stringify(x) === JSON.stringify(was[t])) continue; if (was && (was[t].cap !== x.cap || was[t].vice !== x.vice)) moved = true; save('c/' + k + '/teams/' + t, { name: x.name.trim(), players: x.players.map(p => p.trim()), cap: x.cap, vice: x.vice }); }
-    F = null; lastTab = 'admin';
-    if (!old || (start && !old.start)) { share('invite', k, c); card.fresh = !old; draw(); } else if (shift || (old.place || '') !== c.place && start) share('moved', k, c, shift ? old.start : 0); else { toast(moved ? 'Saved. Send the new captains their links.' : 'Saved.'); go('admin'); }
+    F = null; lastTab = 'admin'; if (codes) { L = { id: k, codes: null }; loadCodes(codes); }
+    if (!old || (start && !old.start)) { share('invite', k, c); card.fresh = !old; draw(); } else if (shift || (old.place || '') !== c.place && start) share('moved', k, c, shift ? old.start : 0); else { toast(moved ? 'Saved. Tell the new captain the team code, or make a new one in Captain codes.' : 'Saved.'); go('admin'); }
   },
   golive(m, d, e) { save('settings/app', { current: e.id }); toast(label(cup(e.id)) + ' is live now.'); },
   wipe(m, d, e) { if (!twice('wipe' + e.id)) return; for (const p of every()) if (p.startsWith('c/' + e.id + '/matches/')) save(p, {}); toast('Scores and lineups cleared.'); },
@@ -465,6 +463,7 @@ document.addEventListener('click', ev => {
 document.addEventListener('input', ev => { const k = ev.target.dataset.f; if (!F || !k || ev.target.tagName !== 'INPUT') return;
   const { t, i } = ev.target.dataset, val = ev.target.value;
   if (k === 'tname') { F.t[t].name = val; return; }
+  if (k === 'code') { F.codes[t] = val.trim(); return; }
   if (k === 'player') { F.t[t].players[+i] = val; for (const o of document.querySelectorAll(`[data-o="${t}${i}"]`)) o.textContent = val.trim() || COLOR[t] + ' ' + (+i + 1); return; }
   F[k] = val;
   if (k === 'year') F.typed = true;
@@ -484,11 +483,11 @@ document.addEventListener('change', ev => {
 });
 document.addEventListener('submit', async ev => {
   ev.preventDefault(); if (ev.target.id !== 'login') return;
-  const b = $('enter'); b.disabled = true;
+  const b = $('enter'), k = id(), code = $('code') && $('code').value.trim(); b.disabled = true;
   try {
-    const x = await api('rpc/lctt_login', { p_name: 'admin', p_password: $('pw').value });
-    if (x.token) { setMe({ name: 'admin', token: x.token }); toast('Signed in as admin.'); return go('admin'); }
-    toast(x.error === 'wait' ? 'Too many wrong tries. Wait a minute and try again.' : 'That password is not right.');
+    const x = code ? await api('rpc/lctt_code', { p_cup: k, p_code: code }) : await api('rpc/lctt_login', { p_name: 'admin', p_password: $('pw').value });
+    if (x.token) { setMe(code ? { name: x.team, token: x.token, cup: k } : { name: 'admin', token: x.token }); toast(code ? 'Signed in. You can pick players and keep score.' : 'Signed in as admin.'); return go(code ? lastTab : 'admin'); }
+    toast(x.error === 'wait' ? (code ? 'Too many wrong tries. Try again later, or ask the admin for a new code.' : 'Too many wrong tries. Wait a minute and try again.') : code ? 'That code is not right for this tournament.' : 'That password is not right.');
   } catch { toast('Could not reach the server. Try again.'); }
   b.disabled = false;
 });

@@ -8,26 +8,6 @@ set ds.admin = 'CHANGE-ME';
 create schema if not exists extensions;
 create extension if not exists pgcrypto with schema extensions;
 
--- The app was first called LCTT. Keep everything saved then, under the new names.
-do $$
-declare t text;
-begin
-  if to_regclass('public.lctt_docs') is not null and to_regclass('public.ds_docs') is null then
-    foreach t in array array['docs', 'scorers', 'sessions', 'codes', 'passes', 'tries'] loop
-      if to_regclass('public.lctt_' || t) is not null then execute format('alter table public.%I rename to %I', 'lctt_' || t, 'ds_' || t); end if;
-    end loop;
-    if to_regclass('public.lctt_rev') is not null then alter sequence public.lctt_rev rename to ds_rev; end if;
-  end if;
-end $$;
-drop function if exists public.lctt_login(text, text);
-drop function if exists public.lctt_write(text, text, jsonb);
-drop function if exists public.lctt_who(text);
-drop function if exists public.lctt_code(text, text);
-drop function if exists public.lctt_codes(text, text, text, text);
-drop function if exists public.lctt_links(text, text, text);
-drop function if exists public.lctt_is_admin(text);
-drop table if exists public.lctt_keys;
-
 -- Everything the app shows: teams, lineups and scores. Anyone may read it.
 create table if not exists public.ds_docs (
   path text primary key,
@@ -185,7 +165,6 @@ begin
   if pw = 'CHANGE-ME' or length(pw) < 8 then
     raise exception 'Set an admin password of 8 or more characters at the top, then press Run again.';
   end if;
-  delete from public.ds_scorers where name <> 'admin';     -- logins from an earlier version
   delete from public.ds_sessions;
   insert into public.ds_scorers (name, hash) values ('admin', extensions.crypt(pw, extensions.gen_salt('bf', 10)))
     on conflict (name) do update set hash = excluded.hash, fails = 0, wait_until = null;

@@ -63,3 +63,7 @@ Use one scorer per match: if two people score the same match at once, the last t
 - Serve changes every 5 points (editable in Admin), and every point from 20–20.
 - The cup is shown as clinched once the other team cannot catch up. Remaining matches can still be played.
 - The deciding singles match carries no points. Its winner takes the cup.
+
+## Android app
+
+`android/` holds the Android app: it shows the live site and adds picture sharing and automatic reminders. Build with `android/build-apk.sh`. The signing key is kept outside this repo.

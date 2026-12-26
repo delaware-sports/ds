@@ -171,6 +171,10 @@ function ics(k, c) {
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Delaware Sports//EN', 'METHOD:PUBLISH', 'BEGIN:VEVENT', 'UID:' + k + '@delaware-sports', 'DTSTAMP:' + z(Date.now()), 'SEQUENCE:' + Math.floor(Date.now() / 60000 % 1e8), 'DTSTART:' + z(c.start), 'DTEND:' + z(ends(c)), 'SUMMARY:' + e(label(c)), 'LOCATION:' + e(c.place), 'DESCRIPTION:' + e((c.note ? c.note + '\n' : '') + link(k)), 'URL:' + link(k), ...alarm('P7D', 'is in a week'), ...alarm('P1D', 'is tomorrow'), ...alarm('PT2H', 'starts in 2 hours'), 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
 }
 const gcal = (k, c) => { const z = t => new Date(t).toISOString().replace(/[-:]|\.\d+/g, ''); return 'https://calendar.google.com/calendar/render?action=TEMPLATE&' + new URLSearchParams({ text: label(c), dates: z(c.start) + '/' + z(ends(c)), location: c.place || '', details: (c.note ? c.note + '\n' : '') + link(k) }); };
+// The Android app adds window.DSApp for things a web view cannot do by itself.
+const phone = window.DSApp || null;
+const b64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
+async function copy(text) { if (phone) return phone.copy(text); await navigator.clipboard.writeText(text); }
 function download(url, name) { const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); }
 let toastT; function toast(s) { $('toast').textContent = s; clearTimeout(toastT); toastT = setTimeout(() => $('toast').textContent = '', 4500); }
 
@@ -210,7 +214,7 @@ const status = () => { if (note) return note; if (!me) return 'You are watching 
   if (Rules.isEvent(cup(me.cup).format)) return 'Signed in as scorer. You can change names and keep score.';
   return 'Signed in as captain of ' + ((doc('c/' + me.cup + '/teams/' + me.name) || {}).name || 'Team ' + COLOR[me.name]) + '. You can pick players and keep score.'; };
 const who = () => !ready() ? '' : `${view ? `<div class="row who-am"><b>${id() in cups() ? 'You are viewing ' + esc(label(cup())) + ', not the live tournament.' : ''}</b><a class="btn" href="#cup-live">Go to the live one</a></div>` : ''}<div class="row who-am"><span class="dim">${late ? 'Connection lost. Showing the last scores received and trying again.' : esc(status())}</span><span class="row">${admin() ? '<button class="btn main" id="adm" data-go="admin">Admin</button>' : ''}${practice ? '' : me ? '<button class="btn" id="out" data-act="signout">Sign out</button>' : '<button class="btn" id="in" data-go="signin">' + (!liveId() ? 'Admin sign in' : R.ev ? 'Scorer sign in' : 'Captain sign in') + '</button>'}</span></div>`;
-const save8 = c => !ahead(c) ? '' : `<section><h2>Save the date</h2><p>${esc(day(c.start))}, ${esc(clock(c.start))}${c.place ? '<br>' + esc(c.place) : ''}${c.note ? '<br><span class="dim">' + esc(c.note) + '</span>' : ''}</p><div class="row" style="margin-top:12px"><button class="btn main" id="ics" data-act="ics">Add to my calendar</button><a class="btn" href="${esc(gcal(id(), c))}" target="_blank" rel="noopener">Google Calendar</a><button class="btn" id="inv" data-act="invite">Share the invite</button></div><p class="dim" style="margin-top:8px">Add to my calendar also sets reminders for a week, a day and two hours before.</p></section>`;
+const save8 = c => !ahead(c) ? '' : `<section><h2>Save the date</h2><p>${esc(day(c.start))}, ${esc(clock(c.start))}${c.place ? '<br>' + esc(c.place) : ''}${c.note ? '<br><span class="dim">' + esc(c.note) + '</span>' : ''}</p><div class="row" style="margin-top:12px"><button class="btn main" id="ics" data-act="ics">Add to my calendar</button><a class="btn" href="${esc(gcal(id(), c))}" target="_blank" rel="noopener">Google Calendar</a><button class="btn" id="inv" data-act="invite">Share the invite</button></div><p class="dim" style="margin-top:8px">${phone ? 'This app also reminds you a week, a day and two hours before.' : 'Add to my calendar also sets reminders for a week, a day and two hours before.'}</p></section>`;
 const FOOT = () => (sport() === Sports.S.tt ? '<figure class="mem"><img src="memories.jpg" width="1400" height="1050" loading="lazy" alt="Cartoon of the group around a table tennis table with four gold trophies"><figcaption><h2>Memories</h2><p>The crew, the table and the trophies.</p></figcaption></figure>' : '') + '<div class="wrap"><p><a class="btn" href="#cups">All tournaments</a></p></div>';
 const bitsOf = on => on ? Array.from({ length: 26 }, (_, i) => `<span class="bit" style="left:${(i * 37) % 100}%;animation-delay:-${(i * 0.41) % 3.4}s"></span>`).join('') : '';
 const listOf = (h, ms, D, S) => ms.length ? `<section><h2>${h}</h2><div class="list" style="margin-top:14px">${ms.map(m => card2(m, D, S)).join('')}</div></section>` : '';
@@ -472,7 +476,7 @@ const O = {   // full-screen steps for one match
 };
 
 /* ---------- drawing: only touch the page when the markup really changed ---------- */
-let force = false, armed = '', flip = false, lastTab = 'board'; const shown = {};
+let awake = false, force = false, armed = '', flip = false, lastTab = 'board'; const shown = {};
 function paint(id, html) {
   if (shown[id] === html) return;
   const f = document.activeElement, box = $(id);
@@ -496,6 +500,7 @@ function draw() {
   paint('nav', (R.ev ? EV.tabs() : TABS).map(([k, l]) => `<a href="#${k}" ${k === (tab === 'cup' ? 'board' : tab) ? 'aria-current="page"' : ''}>${l}</a>`).join(''));
   paint('over', name === 'signin' && !admin() ? SIGNIN() : name === 'settings1' && F && admin() ? FORM() : name === 'links' && L && admin() ? LINKS() : name === 'poster' && card ? POSTER() : m && ready() && canWrite ? O[name](D, m) : '');
   document.body.style.overflow = $('over').innerHTML ? 'hidden' : '';
+  if (phone) { const on = !!document.querySelector('.ump'); if (on !== awake) phone.awake(awake = on); }     // keep the screen on while scoring
   if (ready()) document.title = liveId() || view ? label(cup()).trim() : SITE;
 }
 let lastHash = '';
@@ -556,21 +561,22 @@ const ACT = {
   reopen(m, d) { put(at('matches/' + m.id), { ...d, status: 'live' }); go('score-' + m.id); },
   clear(m, d) { if (twice('clear')) { put(at('matches/' + m.id), { a: d.a, b: d.b }); go(lastTab); } },
   draw() { const D = matches(); if (R.MATCHES.some(m => R.early(m) && D[m.id] && (D[m.id].a || D[m.id].b)) && !twice('draw')) return; armed = ''; const x = R.draw(); for (const id in x) put(at('matches/' + id), x[id]); toast('The lineups are set.'); },
-  ics() { const c = cup(), u = URL.createObjectURL(new Blob([ics(id(), c)], { type: 'text/calendar' })); download(u, label(c).replace(/[^\w ]+/g, '').trim().replace(/\s+/g, '-') + '.ics'); toast('Open the downloaded file to add it with its reminders.'); setTimeout(() => URL.revokeObjectURL(u), 60000); },
+  ics() { const c = cup(); if (phone) return phone.calendar(label(c), c.start, ends(c), c.place || '', (c.note ? c.note + '\n' : '') + link(id())); const u = URL.createObjectURL(new Blob([ics(id(), c)], { type: 'text/calendar' })); download(u, label(c).replace(/[^\w ]+/g, '').trim().replace(/\s+/g, '-') + '.ics'); toast('Open the downloaded file to add it with its reminders.'); setTimeout(() => URL.revokeObjectURL(u), 60000); },
   links(m, d, e) { L = { id: e.id, code: '' }; go('links'); loadCode(); },
-  async copycode(m, d, e) { try { await navigator.clipboard.writeText(e.text); toast('Copied. Send it privately.'); } catch { toast('Could not copy. Use the WhatsApp button instead.'); } },
+  async copycode(m, d, e) { try { await copy(e.text); toast('Copied. Send it privately.'); } catch { toast('Could not copy. Use the WhatsApp button instead.'); } },
   newcode(m, d, e) { if (twice('nc')) loadCode(newCode()); },
   boss() { boss = true; shown.over = null; if (document.activeElement) document.activeElement.blur(); draw(); $('pw').focus(); },
   invite() { share('invite', id(), cup()); },
   banner(m, d, e) { share('invite', e.id, cup(e.id)); },
   kind(m, d, e) { card.kind = e.k; card.was = e.k === 'moved' ? card.cup.was || card.was : 0; paintCard(); },
   async sharepic() {
+    if (phone) return phone.sharePicture(await b64(pic.file), pic.name, message());
     const data = { files: [pic.file], text: message() };
     if (!navigator.canShare || !navigator.canShare(data)) { ACT.savepic(); return toast('Picture saved. Attach it in your WhatsApp group.'); }
     try { await navigator.share(data); } catch (e) { if (e.name !== 'AbortError') { ACT.savepic(); toast('Picture saved. Attach it in your WhatsApp group.'); } }
   },
-  savepic() { download(pic.url, pic.name); },
-  async copymsg() { try { await navigator.clipboard.writeText(message()); toast('Copied.'); } catch { toast('Could not copy. Press and hold the text instead.'); } },
+  async savepic() { if (phone) return toast(phone.savePicture(await b64(pic.file), pic.name) ? 'Saved to your photos.' : 'Could not save. Use Share the picture instead.'); download(pic.url, pic.name); },
+  async copymsg() { try { await copy(message()); toast('Copied.'); } catch { toast('Could not copy. Press and hold the text instead.'); } },
 
   newcup() {
     const all = Object.values(cups()), k = liveId(), X = rulesOf(k), y = all.length ? Math.max(...all.map(c => +c.year || 0)) + 1 : new Date(Date.now() + 45 * 864e5).getFullYear();

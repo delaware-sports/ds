@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Delaware Table Tennis Cup</title>
-<meta name="claude:search" content="Live scoreboard for a Laver Cup style team table tennis tournament: two teams of six, five rounds, 28 singles and doubles matches, 80 points. People set lineups, tap to score each match point by point, and follow the standings live. Looks like a red and blue table tennis table seen from above. Also called LCTT, scoring app, ping pong team cup.">
-<meta property="og:title" content="Delaware Table Tennis Cup">
-<meta property="og:description" content="Live scores: two teams, five rounds, 80 points.">
+<title>Delaware Smash</title>
+<meta name="claude:search" content="Live scoreboard for a Laver Cup style team table tennis tournament: two teams playing rounds of singles and doubles. People set lineups, tap to score each match point by point, and follow the standings live. Looks like a red and blue table tennis table seen from above. An admin creates tournaments by year, sets the date, venue and format, and makes shareable invites. Also called LCTT, scoring app, ping pong team cup.">
+<meta property="og:title" content="Delaware Smash">
+<meta property="og:description" content="Two teams, one cup. Date, lineups and live table tennis scores.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap">
 <style>
@@ -77,6 +77,12 @@ ul{margin:8px 0 0;padding-left:20px}li{margin:5px 0;max-width:68ch}
 .who-am{justify-content:space-between;margin-bottom:-14px}.pw input{display:block;width:100%;margin-top:6px;min-height:52px;font-size:18px;padding:8px 12px;border:2px solid var(--line);border-radius:8px;background:none}
 .mem{margin:0;background:var(--b);color:#fff}.mem img{display:block;width:100%;height:auto;max-width:1040px;margin:auto}.mem figcaption{max-width:1040px;margin:auto;padding:18px 16px 26px}
 .prize{background:#17131a}
+a.btn{display:inline-grid;place-items:center;color:inherit;text-decoration:none}
+.form label,.grid label{display:grid;gap:5px;font-weight:600;align-content:end}.form input,.form select{width:100%;min-height:48px;font:inherit;font-size:16px;font-weight:500;padding:8px 10px;border:2px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:14px}
+.rset{display:grid;gap:8px}.rset>div{display:grid;grid-template-columns:44px 1fr 1fr 1fr 46px;gap:7px;align-items:center}.rset .btn{padding:0}.rset .dim{font-size:14px}
+.sum{padding:12px 14px;border-radius:8px;background:var(--soft);font-weight:600}.sum.bad{background:var(--ball);color:#17131a}
+.pic{display:block;width:100%;max-width:420px;height:auto;border-radius:8px;border:1px solid var(--line)}.msg{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px 14px;background:var(--soft);border-radius:8px}
 /* overlays */
 #over:empty{display:none}#over>*{position:fixed;z-index:20;inset:0}
 .sheet{background:var(--bg);overflow:auto;padding:18px 16px 32px}.sheet>*{max-width:720px;margin:auto;display:grid;gap:20px}
@@ -97,12 +103,13 @@ ul{margin:8px 0 0;padding-left:20px}li{margin:5px 0;max-width:68ch}
 @media(min-width:700px){.court{grid-template-columns:1fr 1fr;grid-template-rows:1fr}.court .num{font-size:min(50vh,34vw)}}
 @media(max-width:600px){.rd{grid-template-columns:66px 1fr 56px;gap:8px}}
 </style>
-<main id="view"><div class="table"><div class="half a"></div><div class="half b"></div><div class="net"></div><h1>Delaware Table Tennis Cup</h1><p class="say">Loading the live scores</p></div></main>
+<main id="view"><div class="table"><div class="half a"></div><div class="half b"></div><div class="net"></div><h1>Delaware Smash</h1><p class="say">Loading the live scores</p></div></main>
 <nav id="nav" aria-label="Sections"></nav>
 <div id="over"></div>
 <div id="toast" role="status"></div>
 <script src="rules.js"></script>
 <script src="config.js"></script>
+<script src="poster.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

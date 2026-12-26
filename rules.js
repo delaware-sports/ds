@@ -1,102 +1,123 @@
-// Delaware Table Tennis Cup: the format and rules, with no page or database code.
-// Loaded by index.html as window.Rules and by the tests through require().
+// The tournament format and rules, with no page or database code.
+// Rules.make(format) builds the match list and checks for one format.
 (function (root) {
-  const PTS = [0, 1, 2, 3, 4, 5];
-  const MATCHES = [];
-  for (let r = 1; r <= 5; r++)
-    for (const kind of ['s', 'd'])
-      for (let n = 1; n <= (r === 5 ? 2 : 3); n++)
-        MATCHES.push({ id: 'r' + r + kind + n, round: r, kind, n, pts: PTS[r], size: kind === 's' ? 1 : 2 });
-  const DECIDER = { id: 'tb', round: 6, kind: 's', n: 1, pts: 0, size: 1 };
-  const find = id => id === 'tb' ? DECIDER : MATCHES.find(m => m.id === id);
-
-  // To 21, win by 2.
-  const won = (a, b) => Math.max(a, b) >= 21 && Math.abs(a - b) >= 2;
-  // A score the match could really have ended on: 21-19 or 24-22, but not 25-20.
-  const validFinal = (a, b) => Number.isInteger(a) && Number.isInteger(b) && a >= 0 && b >= 0 &&
-    won(a, b) && (Math.max(a, b) === 21 || Math.abs(a - b) === 2);
-
-  const winner = d => d && d.status === 'done' ? (d.sa > d.sb ? 'a' : 'b') : '';
-
-  // Which side serves: blocks of `every` points, then every point from 20-20.
-  function server(d, every) {
-    const n = d.sa + d.sb, first = d.first || 'a', other = first === 'a' ? 'b' : 'a';
-    const turn = d.sa >= 20 && d.sb >= 20 ? n - 40 : Math.floor(n / every);
-    return turn % 2 ? other : first;
+  const DEFAULT = {
+    n: 6,                                         // players per team
+    rounds: [{ s: 3, d: 3, p: 1 }, { s: 3, d: 3, p: 2 }, { s: 3, d: 3, p: 3 }, { s: 3, d: 3, p: 4 }, { s: 2, d: 2, p: 5 }],
+    max: 2,                                       // singles per player before the championship round, 0 = no limit
+    pairs: true,                                  // no doubles pair twice before the championship round
+    final: true,                                  // last round is a championship round
+    to: 21, by: 2, serve: 5, decider: true
+  };
+  const int = (v, lo, hi, d) => { v = Math.round(Number(v)); return v >= lo && v <= hi ? v : d; };
+  function clean(f) {
+    f = f || {}; const D = DEFAULT, yes = (v, d) => typeof v === 'boolean' ? v : d;
+    return {
+      n: int(f.n, 2, 10, D.n), max: int(f.max, 0, 9, D.max), pairs: yes(f.pairs, D.pairs), final: yes(f.final, D.final),
+      to: int(f.to, 5, 50, D.to), by: int(f.by, 1, 2, D.by), serve: int(f.serve, 1, 10, D.serve), decider: yes(f.decider, D.decider),
+      rounds: (Array.isArray(f.rounds) && f.rounds.length ? f.rounds : D.rounds).slice(0, 8).map(r => ({ s: int(r && r.s, 0, 6, 0), d: int(r && r.d, 0, 6, 0), p: int(r && r.p, 1, 20, 1) }))
+    };
   }
-
-  // Why player i of `team` cannot join match m beside `picked`, or ''.
-  function blocked(docs, team, m, i, picked) {
-    const others = MATCHES.filter(x => x.id !== m.id);
-    const ids = x => (docs[x.id] && docs[x.id][team]) || [];
-    if (m.round <= 4 && m.kind === 's') {
-      if (others.filter(x => x.round <= 4 && x.kind === 's' && ids(x).includes(i)).length >= 2) return 'Has 2 singles';
-    } else if (m.round <= 4) {
-      const p = (picked || []).filter(x => x !== i);
-      if (p.length === 1 && others.some(x => x.round <= 4 && x.kind === 'd' && ids(x).includes(i) && ids(x).includes(p[0]))) return 'Pair already used';
-    } else if (m.round === 5) {
-      if (others.some(x => x.round === 5 && x.kind !== m.kind && ids(x).includes(i))) return m.kind === 's' ? 'In R5 doubles' : 'In R5 singles';
-    }
-    return '';
-  }
-
-  // In rounds 1-4 singles, an unplayed match where i and this match's pick can trade places.
-  function swap(docs, team, m, i) {
-    const p = (docs[m.id] && docs[m.id][team]) || [];
-    if (m.round > 4 || m.kind !== 's' || p.length !== 1) return null;
-    return MATCHES.find(x => x.id !== m.id && x.round <= 4 && x.kind === 's' && docs[x.id] && !docs[x.id].status && (docs[x.id][team] || []).includes(i)) || null;
-  }
-
-  const ready = (docs, m) => ['a', 'b'].every(t => {
-    const p = (docs[m.id] && docs[m.id][t]) || [];
-    return p.length === m.size && p.every(i => !blocked(docs, t, m, i, p));
-  });
-
-  function standing(docs) {
-    const s = { a: 0, b: 0, left: 0, champ: '', tied: false };
-    for (const m of MATCHES) { const w = winner(docs[m.id]); if (w) s[w] += m.pts; else s.left += m.pts; }
-    if (s.a > s.b + s.left) s.champ = 'a';
-    else if (s.b > s.a + s.left) s.champ = 'b';
-    else if (!s.left) { s.tied = true; s.champ = winner(docs.tb); }
-    return s;
-  }
-
-  // Lineups for rounds 1-4. Doubles use four rounds of a six-player round robin, so
-  // no pair repeats and everyone plays doubles every round; singles alternate by trio.
-  function draw(rand) {
-    rand = rand || Math.random;
-    const mix = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-    const out = {};
-    for (const t of ['a', 'b']) {
-      const o = mix([0, 1, 2, 3, 4, 5]);
-      for (let r = 1; r <= 4; r++) {
-        const singles = mix(r % 2 ? o.slice(0, 3) : o.slice(3));
-        const pairs = mix([[5, r % 5], [(r + 1) % 5, (r + 4) % 5], [(r + 2) % 5, (r + 3) % 5]]);
-        for (let n = 1; n <= 3; n++) {
-          (out['r' + r + 's' + n] ||= {})[t] = [singles[n - 1]];
-          (out['r' + r + 'd' + n] ||= {})[t] = pairs[n - 1].map(i => o[i]);
-        }
-      }
-    }
+  // Why a format cannot be played, in words, or [].
+  function check(f) {
+    f = clean(f); const out = [], last = f.rounds.length - 1, early = f.final ? f.rounds.slice(0, last) : f.rounds;
+    const sum = k => early.reduce((t, r) => t + r[k], 0), s = sum('s'), d = sum('d'), all = f.n * (f.n - 1) / 2;
+    f.rounds.forEach((r, i) => { if (!r.s && !r.d) out.push('Round ' + (i + 1) + ' has no matches.'); });
+    if (f.max && s > f.max * f.n) out.push(`There are ${s} singles places per team, but ${f.n} players with at most ${f.max} each fill only ${f.max * f.n}.`);
+    if (f.pairs && d > all) out.push(`There are ${d} doubles matches, but ${f.n} players make only ${all} different pairs.`);
+    if (f.final && f.rounds[last].s && f.rounds[last].d && f.n < 3) out.push('The championship round needs at least 3 players per team.');
     return out;
   }
 
-  function players(docs) {
-    const rows = [];
-    for (const t of ['a', 'b']) for (let i = 0; i < 6; i++) {
-      const p = { t, i, w: 0, l: 0, cup: 0, diff: 0, singles: 0 };
-      for (const m of MATCHES.concat(DECIDER)) {
-        const d = docs[m.id]; if (!d || !(d[t] || []).includes(i)) continue;
-        if (m.kind === 's' && m.round <= 4) p.singles++;
-        const w = winner(d); if (!w) continue;
-        if (w === t) { p.w++; p.cup += m.pts; } else p.l++;
-        p.diff += t === 'a' ? d.sa - d.sb : d.sb - d.sa;
-      }
-      rows.push(p);
+  function make(format) {
+    const f = clean(format), last = f.rounds.length, MATCHES = [], N = Array.from({ length: f.n }, (_, i) => i);
+    f.rounds.forEach((r, i) => { for (const kind of ['s', 'd']) for (let n = 1; n <= r[kind]; n++) MATCHES.push({ id: 'r' + (i + 1) + kind + n, round: i + 1, kind, n, pts: r.p, size: kind === 's' ? 1 : 2, final: f.final && i + 1 === last }); });
+    const DECIDER = { id: 'tb', round: 0, kind: 's', n: 1, pts: 0, size: 1, tb: true };
+    const ALL = MATCHES.concat(DECIDER), total = MATCHES.reduce((t, m) => t + m.pts, 0), need = Math.floor(total / 2) + 1;
+    const find = id => ALL.find(m => m.id === id), early = m => !m.final && !m.tb;
+
+    const won = (a, b) => Math.max(a, b) >= f.to && Math.abs(a - b) >= f.by;
+    // A score the match could really have ended on: 21-19 or 24-22, but not 25-20.
+    const validFinal = (a, b) => Number.isInteger(a) && Number.isInteger(b) && a >= 0 && b >= 0 && won(a, b) && (Math.max(a, b) === f.to || (f.by > 1 && Math.abs(a - b) === f.by));
+    const winner = d => d && d.status === 'done' ? (d.sa > d.sb ? 'a' : 'b') : '';
+    const deuce = d => f.by > 1 && d.sa >= f.to - 1 && d.sb >= f.to - 1;
+    // Which side serves: blocks of points, then every point from deuce.
+    function server(d) {
+      const n = d.sa + d.sb, first = d.first === 'b' ? 'b' : 'a', other = first === 'a' ? 'b' : 'a', at = 2 * (f.to - 1);
+      return (deuce(d) ? Math.ceil(at / f.serve) + n - at : Math.floor(n / f.serve)) % 2 ? other : first;
     }
-    return rows.sort((x, y) => y.cup - x.cup || y.w - x.w || y.diff - x.diff || x.l - y.l);
+
+    // Why player i of `team` cannot join match m beside `picked`, or ''.
+    function blocked(docs, team, m, i, picked) {
+      const others = MATCHES.filter(x => x.id !== m.id), ids = x => (docs[x.id] && docs[x.id][team]) || [];
+      if (i >= f.n) return 'Not in the team';
+      if (early(m) && m.kind === 's') { if (f.max && others.filter(x => early(x) && x.kind === 's' && ids(x).includes(i)).length >= f.max) return 'Has ' + f.max + ' singles'; }
+      else if (early(m)) {
+        const p = (picked || []).filter(x => x !== i);
+        if (f.pairs && p.length === 1 && others.some(x => early(x) && x.kind === 'd' && ids(x).includes(i) && ids(x).includes(p[0]))) return 'Pair already used';
+      } else if (m.final && others.some(x => x.final && x.kind !== m.kind && ids(x).includes(i))) return m.kind === 's' ? 'In doubles' : 'In singles';
+      return '';
+    }
+    // An unplayed singles match where i and this match's pick can trade places.
+    function swap(docs, team, m, i) {
+      const p = (docs[m.id] && docs[m.id][team]) || [];
+      if (!early(m) || m.kind !== 's' || p.length !== 1) return null;
+      return MATCHES.find(x => x.id !== m.id && early(x) && x.kind === 's' && docs[x.id] && !docs[x.id].status && (docs[x.id][team] || []).includes(i)) || null;
+    }
+    const ready = (docs, m) => ['a', 'b'].every(t => { const p = (docs[m.id] && docs[m.id][t]) || []; return p.length === m.size && p.every(i => !blocked(docs, t, m, i, p)); });
+
+    function standing(docs) {
+      const s = { a: 0, b: 0, left: 0, champ: '', tied: false, shared: false };
+      for (const m of MATCHES) { const w = winner(docs[m.id]); if (w) s[w] += m.pts; else s.left += m.pts; }
+      if (s.a > s.b + s.left) s.champ = 'a';
+      else if (s.b > s.a + s.left) s.champ = 'b';
+      else if (!s.left) { if (f.decider) { s.tied = true; s.champ = winner(docs.tb); } else s.shared = true; }
+      return s;
+    }
+
+    // Random legal lineups for every round before the championship round. Spreads matches
+    // evenly and keeps players out of two doubles in one round wherever the format allows.
+    function draw(rand) {
+      rand = rand || Math.random; const out = {}, list = MATCHES.filter(early);
+      for (const t of ['a', 'b']) {
+        let best = null, low = Infinity;
+        for (let k = 0; k < 250 && low > 0; k++) {
+          const sing = N.map(() => 0), all = N.map(() => 0), seen = {}, used = new Set(), res = {}; let bad = 0;
+          const inRound = (m, i) => seen[m.round + m.kind + i] || 0;
+          for (const m of [...list.filter(m => m.kind === 'd'), ...list.filter(m => m.kind === 's')]) {
+            const opts = m.kind === 's' ? N.filter(i => !f.max || sing[i] < f.max).map(i => [i])
+              : N.flatMap(i => N.slice(i + 1).map(j => [i, j])).filter(p => !f.pairs || !used.has(p.join()));
+            const cost = p => p.reduce((c, i) => c + inRound(m, i) * 100 + all[i] * 3, 0) + rand();
+            const p = opts.map(p => [cost(p), p]).sort((x, y) => x[0] - y[0])[0]; if (!p) { bad = Infinity; break; }
+            for (const i of p[1]) { bad += inRound(m, i) * 100; seen[m.round + m.kind + i] = inRound(m, i) + 1; all[i]++; if (m.kind === 's') sing[i]++; }
+            if (m.kind === 'd') used.add(p[1].join());
+            res[m.id] = p[1];
+          }
+          const gap = Math.max(...all) - Math.min(...all); bad += Math.max(0, gap - (all.reduce((x, y) => x + y, 0) % f.n ? 1 : 0)) * 10;
+          if (bad < low) { low = bad; best = res; }
+        }
+        for (const id in best) (out[id] ||= {})[t] = best[id];
+      }
+      return out;
+    }
+
+    function players(docs) {
+      const rows = [];
+      for (const t of ['a', 'b']) for (const i of N) {
+        const p = { t, i, w: 0, l: 0, cup: 0, diff: 0 };
+        for (const m of ALL) {
+          const d = docs[m.id]; if (!d || !(d[t] || []).includes(i)) continue;
+          const w = winner(d); if (!w) continue;
+          if (w === t) { p.w++; p.cup += m.pts; } else p.l++;
+          p.diff += t === 'a' ? d.sa - d.sb : d.sb - d.sa;
+        }
+        rows.push(p);
+      }
+      return rows.sort((x, y) => y.cup - x.cup || y.w - x.w || y.diff - x.diff || x.l - y.l);
+    }
+    return { f, N, MATCHES, DECIDER, ALL, total, need, last, find, early, won, validFinal, winner, deuce, server, blocked, swap, ready, standing, draw, players };
   }
 
-  const Rules = { MATCHES, DECIDER, find, won, validFinal, winner, server, blocked, swap, ready, standing, draw, players };
+  const Rules = { DEFAULT, clean, check, make };
   if (typeof module !== 'undefined' && module.exports) module.exports = Rules; else root.Rules = Rules;
 })(this);

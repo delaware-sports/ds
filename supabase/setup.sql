@@ -1,7 +1,8 @@
 -- LCTT database setup. Paste all of this into Supabase > SQL Editor.
--- 1. Change the four passwords below (8 characters or more).  2. Press Run.
+-- 1. Change the five passwords below (8 characters or more).  2. Press Run.
 -- Safe to run again, for example to change passwords. It never erases scores.
 
+set lctt.admin = 'CHANGE-ME';   -- creates, edits and deletes tournaments
 set lctt.red1  = 'CHANGE-ME';
 set lctt.red2  = 'CHANGE-ME';
 set lctt.blue1 = 'CHANGE-ME';
@@ -64,14 +65,22 @@ end $$;
 -- The only way to change a score.
 create or replace function public.lctt_write(p_token text, p_path text, p_data jsonb) returns bigint
 language plpgsql security definer set search_path = public, extensions, pg_temp as $$
-declare r bigint;
+declare r bigint; who text; live text;
 begin
-  if not exists (select 1 from lctt_sessions where token_hash = encode(digest(coalesce(p_token, ''), 'sha256'), 'hex') and expires > now()) then
+  select name into who from lctt_sessions where token_hash = encode(digest(coalesce(p_token, ''), 'sha256'), 'hex') and expires > now();
+  if who is null then
     raise exception 'signed_out' using errcode = '28000';
   end if;
-  if p_path !~ '^(settings/cup|teams/[ab]|matches/(r[1-4][sd][1-3]|r5[sd][12]|tb))$'
+  if p_path is null or p_data is null
+     or p_path !~ '^(settings/app|cups/[a-z0-9]{1,20}|c/[a-z0-9]{1,20}/(teams/[ab]|matches/(r[1-8][sd][1-6]|tb)))$'
      or jsonb_typeof(p_data) not in ('object', 'null') or length(p_data::text) > 4000 then
     raise exception 'bad_data' using errcode = '22023';
+  end if;
+  if who <> 'admin' then              -- scorers: only teams and matches of the live tournament
+    select data->>'current' into live from lctt_docs where path = 'settings/app';
+    if p_path !~ '^c/' or split_part(p_path, '/', 2) <> coalesce(live, '2027') then
+      raise exception 'admin_only' using errcode = '22023';
+    end if;
   end if;
   insert into lctt_docs as d values (p_path, nullif(p_data, 'null'::jsonb), nextval('lctt_rev'))
     on conflict (path) do update set data = excluded.data, rev = nextval('lctt_rev') returning d.rev into r;
@@ -84,7 +93,7 @@ grant execute on function public.lctt_login(text, text), public.lctt_write(text,
 do $$
 declare n text; pw text;
 begin
-  foreach n in array array['red1', 'red2', 'blue1', 'blue2'] loop
+  foreach n in array array['admin', 'red1', 'red2', 'blue1', 'blue2'] loop
     pw := current_setting('lctt.' || n);
     if pw = 'CHANGE-ME' or length(pw) < 8 then
       raise exception 'Set a password of 8 or more characters for % at the top, then press Run again.', n;

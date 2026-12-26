@@ -1,16 +1,19 @@
-# LCTT: Delaware Table Tennis Cup
+# LCTT: Delaware Smash
 
-Live scoring for a Laver Cup style team event: 2 teams of 6, 5 rounds, 28 matches, 80 points.
+Live scoring for a yearly Laver Cup style team event. The standard format is 2 teams of 6, 5 rounds, 28 matches, 80 points.
 
 - **Scores**: live team score, race to 41, matches in play, round-by-round results
 - **Matches**: lineups checked against the rules, a one-tap legal draw for rounds 1 to 4, and a full-screen umpire view with undo and serve tracking
 - **Teams**, **MVP** and **Rules**
+- **Admin**: create, edit, delete and switch tournaments; set name, year, date, venue and the whole format
+- **Sharing**: a link per tournament (`#cup-<id>`), calendar file with reminders, and one-page pictures for invites, reminders, new dates and cancellations
 
 ## Files
 
 | File | What it holds |
 | --- | --- |
 | `rules.js` | Format, scoring, lineup limits, clinch and tie-break logic (no page code) |
+| `poster.js` | Draws the shareable pictures |
 | `app.js` | Screens, actions and database sync |
 | `index.html` | Page shell and styles |
 | `config.js` | Supabase address and public key |
@@ -24,11 +27,12 @@ Live scoring for a Laver Cup style team event: 2 teams of 6, 5 rounds, 28 matche
 GitHub Pages publishes `main` at https://vharsh62-bot.github.io/LCTT/
 
 - Anyone with the link watches live, with no sign-in.
-- Four scorer logins (two per team) can change lineups and scores.
+- One admin login manages tournaments and can change everything.
+- Four scorer logins (two per team) can change teams, lineups and scores of the live tournament only.
 
 ## Database
 
-Supabase, in tables starting with `lctt_`. Run `supabase/setup.sql` once in the SQL Editor after putting the four
+Supabase, in tables starting with `lctt_`. Run `supabase/setup.sql` once in the SQL Editor after putting the five
 passwords at the top. Run it again to change passwords; scores are kept. Never commit real passwords here.
 The key in `config.js` is public by design: it can only read. Saving goes through `lctt_write`, which needs a scorer sign-in.
 Until the tables exist, the site runs in practice mode and keeps scores on that device only.
@@ -36,6 +40,6 @@ Use one scorer per match: if two people score the same match at once, the last t
 
 ## House choices not set by the official rules
 
-- Serve changes every 5 points (switchable to 2 on the Rules tab), and every point from 20–20.
+- Serve changes every 5 points (editable in Admin), and every point from 20–20.
 - The cup is shown as clinched once the other team cannot catch up. Remaining matches can still be played.
 - The deciding singles match carries no points. Its winner takes the cup.

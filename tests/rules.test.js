@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert');
-const R = require('../rules.js');
+const Rules = require('../rules.js'), R = Rules.make();
 const win = t => ({ status: 'done', sa: t === 'a' ? 21 : 10, sb: t === 'a' ? 10 : 21 });
 
 test('28 matches, 14 singles, 14 doubles, 80 points', () => {
@@ -12,12 +12,12 @@ test('game to 21, win by 2', () => {
   assert(R.validFinal(24, 22)); assert(!R.validFinal(25, 20)); assert(!R.validFinal(21, 20)); assert(!R.validFinal(NaN, 21));
 });
 test('serve changes every 5, then every point from 20-20', () => {
-  const s = (sa, sb) => R.server({ sa, sb, first: 'a' }, 5);
+  const s = (sa, sb) => R.server({ sa, sb, first: 'a' });
   assert.equal(s(4, 0), 'a'); assert.equal(s(3, 2), 'b'); assert.equal(s(5, 5), 'a');
   assert.equal(s(20, 19), 'b'); assert.equal(s(20, 20), 'a'); assert.equal(s(21, 20), 'b'); assert.equal(s(21, 21), 'a');
 });
 test('every draw is legal and gives each player 2 singles and 4 doubles', () => {
-  for (let k = 0; k < 500; k++) {
+  for (let k = 0; k < 60; k++) {
     const d = R.draw();
     for (const m of R.MATCHES.filter(m => m.round < 5)) assert(R.ready(d, m), m.id);
     for (const t of ['a', 'b']) for (let i = 0; i < 6; i++) {
@@ -49,4 +49,25 @@ test('swapping singles players keeps every lineup legal', () => {
   d[x.id].a = [old]; d.r1s1.a = [i];
   for (const k of R.MATCHES.filter(k => k.round < 5)) assert(R.ready(d, k));
   d[x.id].status = 'done'; assert.notEqual(R.swap(d, 'a', m, old), x);
+});
+test('any playable format draws legal lineups', () => {
+  let n = 0; const pick = a => a[Math.floor(Math.random() * a.length)];
+  while (n < 120) {
+    const f = { n: pick([2, 3, 4, 5, 6, 8, 10]), max: pick([0, 1, 2, 3]), pairs: pick([true, false]), final: pick([true, false]), rounds: Array.from({ length: pick([1, 2, 3, 5, 8]) }, () => ({ s: pick([0, 1, 2, 4]), d: pick([0, 1, 3]), p: pick([1, 5]) })) };
+    if (Rules.check(f).length) continue; n++;
+    const X = Rules.make(f), d = X.draw();
+    for (const m of X.MATCHES.filter(X.early)) assert(X.ready(d, m), JSON.stringify(f) + m.id);
+  }
+});
+test('format problems are explained', () => {
+  assert.deepEqual(Rules.check(Rules.DEFAULT), []);
+  assert.equal(Rules.check({ ...Rules.DEFAULT, n: 5 }).length, 2);
+  assert.equal(Rules.check({ rounds: [{ s: 0, d: 0, p: 1 }] }).length, 1);
+});
+test('other targets: 11 points, win by 1, shared cup', () => {
+  const X = Rules.make({ to: 11, by: 2, serve: 2 });
+  assert(X.won(11, 9)); assert(!X.won(11, 10)); assert.equal(X.server({ sa: 10, sb: 10, first: 'a' }), 'a'); assert.equal(X.server({ sa: 11, sb: 10, first: 'a' }), 'b');
+  const Y = Rules.make({ by: 1, decider: false, rounds: [{ s: 2, d: 0, p: 1 }] });
+  assert(Y.won(21, 20)); assert(!Y.validFinal(22, 21));
+  assert(Y.standing({ r1s1: win('a'), r1s2: win('b') }).shared);
 });

@@ -137,14 +137,15 @@ const V = {
         return `<a class="${w || (d && d.status) || ''}" href="#round-${r}" aria-label="${title(m)}${w ? ', won by ' + esc(tname(w)) : d && d.status ? ', live' : ', to play'}">${m.kind.toUpperCase()}${m.n}</a>`; }).join('');
       return `<div class="rd"><span><b>${r === 5 ? 'Final' : 'Round ' + r}</b><br><span class="dim">${r} each</span></span><div class="pips">${pips}</div><span><span class="at">${a}</span> – <span class="bt">${b}</span></span></div>`;
     }).join('');
-    return `<div class="table"><section class="half a"><h2>${esc(tname('a'))}</h2><div class="num">${s.a}</div></section><section class="half b"><h2>${esc(tname('b'))}</h2><div class="num">${s.b}</div></section><div class="net"></div>${bits}<h1>Delaware Table Tennis Cup</h1><p class="say ${s.champ ? 'win' : ''}">${story(s, D)}</p></div>
+    const prize = `<figure class="mem prize"><img src="trophies.jpg" width="1400" height="1044" ${s.champ ? '' : 'loading="lazy"'} alt="Six gold table tennis trophies engraved Delaware Smash 2027 Champion, with a tall cup in the middle"><figcaption><h2>${s.champ ? esc(tname(s.champ)) + ' take these home' : 'This year’s trophies'}</h2><p>${s.champ ? 'Congratulations, champions.' : 'Six trophies are waiting for the 2027 champions.'}</p></figcaption></figure>`;
+    return `<div class="table"><section class="half a"><h2>${esc(tname('a'))}</h2><div class="num">${s.a}</div></section><section class="half b"><h2>${esc(tname('b'))}</h2><div class="num">${s.b}</div></section><div class="net"></div>${bits}<h1>Delaware Table Tennis Cup</h1><p class="say ${s.champ ? 'win' : ''}">${story(s, D)}</p></div>${s.champ ? prize : ''}
     <div class="wrap">${who()}
     ${s.tied ? `<section><h2>The decider</h2><div class="list" style="margin-top:14px">${card(R.DECIDER, D)}</div></section>` : ''}
     ${live.some(m => m.round < 6) ? `<section><h2>On the tables</h2><div class="list" style="margin-top:14px">${live.filter(m => m.round < 6).map(m => card(m, D)).join('')}</div></section>` : ''}
     <section class="race"><div role="img" aria-label="${s.a} to ${s.b} of 80 points"><i class="a" style="width:${s.a / .8}%"></i><i class="b" style="width:${s.b / .8}%"></i><b></b></div><p class="dim">Pass the middle line to win. ${s.left} of 80 points still to play for.</p></section>
     <section class="rounds"><h2>Round by round</h2>${rows}</section>
     ${done.length ? `<section><h2>Latest results</h2><div class="list" style="margin-top:14px">${done.map(m => card(m, D)).join('')}</div></section>` : ''}
-    ${next.length && ready() ? `<section><h2>Up next</h2><div class="list" style="margin-top:14px">${next.map(m => card(m, D)).join('')}</div></section>` : ''}</div>
+    ${next.length && ready() ? `<section><h2>Up next</h2><div class="list" style="margin-top:14px">${next.map(m => card(m, D)).join('')}</div></section>` : ''}</div>${s.champ ? '' : prize}
     <figure class="mem"><img src="memories.jpg" width="1400" height="1050" loading="lazy" alt="Cartoon of the group around a table tennis table with four gold trophies"><figcaption><h2>Memories</h2><p>The crew, the table and the trophies.</p></figcaption></figure>`;
   },
   round(D, n) {

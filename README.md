@@ -16,6 +16,7 @@ Live scoring for a Laver Cup style team event: 2 teams of 6, 5 rounds, 28 matche
 | `config.js` | Supabase address and public key |
 | `supabase/setup.sql` | Tables, security rules and scorer logins |
 | `memories.jpg` | Cartoon group picture on the Scores page |
+| `trophies.jpg` | This year's trophies on the Scores page |
 | `tests/` | Rules tests: `node --test tests/*.test.js` |
 
 ## Live site

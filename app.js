@@ -18,7 +18,7 @@ function cups() {
   return o;
 }
 function liveId() { const all = cups(), c = (doc('settings/app') || {}).current; return all[c] ? c : Object.keys(all).sort((a, b) => all[b].year - all[a].year)[0] || ''; }
-let view = null; try { view = sessionStorage.getItem('lctt_view'); } catch {}
+let view = null; try { view = sessionStorage.getItem('ds_view'); } catch {}
 const id = () => view || liveId();
 const cup = (k = id()) => cups()[k] || doc('cups/' + k) || {};
 const label = c => (c.name || NAME) + ' ' + (c.year || '');
@@ -51,7 +51,7 @@ async function send() {                  // one write at a time; quick taps coll
   sending = false; draw();
 }
 /* ---------- Supabase: anyone reads, only a signed-in scorer writes (see supabase/setup.sql) ---------- */
-const SB = window.LCTT, revs = {};
+const SB = window.DS, revs = {};
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { v ? localStorage.setItem(k, JSON.stringify(v)) : localStorage.removeItem(k); } catch {} } };
 let me = null, practice = false, lastGood = 0;
 
@@ -69,7 +69,7 @@ function take(rows) {                    // keep only rows newer than what is al
 }
 async function refresh() {
   try {
-    take(await api('lctt_docs?select=path,data,rev'));
+    take(await api('ds_docs?select=path,data,rev'));
     lastGood = Date.now(); late = false; loaded = true;
   } catch (e) {
     if (e.code === 'PGRST205' || e.code === '42P01') return startPractice();
@@ -78,25 +78,25 @@ async function refresh() {
   draw();
 }
 // me: the admin { name:'admin', token }, or a team's captain or vice captain { name:'a'|'b', token, cup } after choosing the team and entering the captain code
-function setMe(v) { me = v; store.set('lctt_scorer', v); }
+function setMe(v) { me = v; store.set('ds_scorer', v); }
 function startPractice() {               // the database has not been set up yet
   practice = true; note = 'Practice mode: everything stays on this device until the live database is set up.';
-  const load = () => { for (const k in server) delete server[k]; Object.assign(server, store.get('lctt2') || {}); loaded = true; draw(); };
-  backend = { async write(p, d) { const all = store.get('lctt2') || {}; all[p] = d; store.set('lctt2', all); } };
+  const load = () => { for (const k in server) delete server[k]; Object.assign(server, store.get('ds_practice') || {}); loaded = true; draw(); };
+  backend = { async write(p, d) { const all = store.get('ds_practice') || {}; all[p] = d; store.set('ds_practice', all); } };
   addEventListener('storage', load); load();
 }
 async function connect() {
-  const saved = store.get('lctt_scorer'); setMe(saved && (saved.name === 'admin' || (/^[ab]$/.test(saved.name) && saved.cup)) ? saved : null); draw();
-  backend = { async write(path, data) { take([{ path, data, rev: await api('rpc/lctt_write', { p_token: me && me.token, p_path: path, p_data: data }) }]); } };
+  const saved = store.get('ds_scorer'); setMe(saved && (saved.name === 'admin' || (/^[ab]$/.test(saved.name) && saved.cup)) ? saved : null); draw();
+  backend = { async write(path, data) { take([{ path, data, rev: await api('rpc/ds_write', { p_token: me && me.token, p_path: path, p_data: data }) }]); } };
   await refresh(); if (practice) return;
-  if (me && me.cup) api('rpc/lctt_who', { p_key: me.token }).then(x => { if (!x) { setMe(null); draw(); toast('The captain code was changed. Ask the admin for the new one.'); } }).catch(() => {});
+  if (me && me.cup) api('rpc/ds_who', { p_key: me.token }).then(x => { if (!x) { setMe(null); draw(); toast('The captain code was changed. Ask the admin for the new one.'); } }).catch(() => {});
   setInterval(() => { if (!document.hidden) refresh(); }, 10000);      // safety net under the instant updates
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   addEventListener('online', refresh);
   const js = document.createElement('script');
   js.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js';
-  js.onload = () => window.supabase.createClient(SB.url, SB.key, { auth: { persistSession: false } }).channel('lctt')
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'lctt_docs' }, x => { take([x.new]); draw(); })
+  js.onload = () => window.supabase.createClient(SB.url, SB.key, { auth: { persistSession: false } }).channel('ds')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'ds_docs' }, x => { take([x.new]); draw(); })
     .subscribe(state => { if (state === 'SUBSCRIBED') refresh(); });
   document.head.append(js);
 }
@@ -168,7 +168,7 @@ function share(kind, k, c, was) { card = { kind, id: k, cup: { ...c }, was: was 
 function ics(k, c) {
   const z = t => new Date(t).toISOString().replace(/[-:]|\.\d+/g, ''), e = s => String(s || '').replace(/[\\;,]/g, '\\$&').replace(/\r?\n/g, '\\n');
   const alarm = (t, w) => ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + e(label(c)) + ' ' + w, 'TRIGGER:-' + t, 'END:VALARM'];
-  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LCTT//EN', 'METHOD:PUBLISH', 'BEGIN:VEVENT', 'UID:' + k + '@lctt', 'DTSTAMP:' + z(Date.now()), 'SEQUENCE:' + Math.floor(Date.now() / 60000 % 1e8), 'DTSTART:' + z(c.start), 'DTEND:' + z(ends(c)), 'SUMMARY:' + e(label(c)), 'LOCATION:' + e(c.place), 'DESCRIPTION:' + e((c.note ? c.note + '\n' : '') + link(k)), 'URL:' + link(k), ...alarm('P7D', 'is in a week'), ...alarm('P1D', 'is tomorrow'), ...alarm('PT2H', 'starts in 2 hours'), 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Delaware Sports//EN', 'METHOD:PUBLISH', 'BEGIN:VEVENT', 'UID:' + k + '@delaware-sports', 'DTSTAMP:' + z(Date.now()), 'SEQUENCE:' + Math.floor(Date.now() / 60000 % 1e8), 'DTSTART:' + z(c.start), 'DTEND:' + z(ends(c)), 'SUMMARY:' + e(label(c)), 'LOCATION:' + e(c.place), 'DESCRIPTION:' + e((c.note ? c.note + '\n' : '') + link(k)), 'URL:' + link(k), ...alarm('P7D', 'is in a week'), ...alarm('P1D', 'is tomorrow'), ...alarm('PT2H', 'starts in 2 hours'), 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
 }
 const gcal = (k, c) => { const z = t => new Date(t).toISOString().replace(/[-:]|\.\d+/g, ''); return 'https://calendar.google.com/calendar/render?action=TEMPLATE&' + new URLSearchParams({ text: label(c), dates: z(c.start) + '/' + z(ends(c)), location: c.place || '', details: (c.note ? c.note + '\n' : '') + link(k) }); };
 function download(url, name) { const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); }
@@ -348,8 +348,8 @@ let L = null;                                                 // { id, code }
 const newCode = () => String(1000 + crypto.getRandomValues(new Uint32Array(1))[0] % 9000);
 async function loadCode(set) {                                // set: a code to change to; the database makes one if there is none
   const k = L.id;
-  if (practice) { L.code = set || store.get('lctt_code_' + k) || newCode(); store.set('lctt_code_' + k, L.code); return draw(); }
-  try { const code = await api('rpc/lctt_codes', { p_token: me.token, p_cup: k, p_code: set || null }); if (L && L.id === k) { L.code = code; draw(); } return true; }
+  if (practice) { L.code = set || store.get('ds_code_' + k) || newCode(); store.set('ds_code_' + k, L.code); return draw(); }
+  try { const code = await api('rpc/ds_codes', { p_token: me.token, p_cup: k, p_code: set || null }); if (L && L.id === k) { L.code = code; draw(); } return true; }
   catch (e) { if (e.message === 'signed_out') { setMe(null); go(lastTab); } toast(e.message === 'signed_out' ? 'Please sign in again.' : 'The captain code did not save. Open Captain code in Admin to try again.'); }
 }
 const capsOf = (k, t) => { const x = doc('c/' + k + '/teams/' + t) || {}, [c, v] = leads(x).map(i => (x.players || [])[i] || COLOR[t] + ' ' + (i + 1)); return { team: x.name || 'Team ' + COLOR[t], c, v }; };
@@ -487,7 +487,7 @@ function draw() {
   const hit = hashCup(); let [name, arg] = (location.hash.slice(1) || 'board').split('-');
   if (hit) { name = 'cup'; arg = hit; lastTab = 'cup-' + hit; }
   if (name === 'cup' && arg) { view = arg; }
-  sync(); try { view ? sessionStorage.setItem('lctt_view', view) : sessionStorage.removeItem('lctt_view'); } catch {}
+  sync(); try { view ? sessionStorage.setItem('ds_view', view) : sessionStorage.removeItem('ds_view'); } catch {}
   const D = matches(), m = O[name] && R.find(arg);
   if (V[name] && !hit) lastTab = location.hash.slice(1) || 'board';
   const [tab, targ] = lastTab.split('-');
@@ -575,7 +575,7 @@ const ACT = {
   newcup() {
     const all = Object.values(cups()), k = liveId(), X = rulesOf(k), y = all.length ? Math.max(...all.map(c => +c.year || 0)) + 1 : new Date(Date.now() + 45 * 864e5).getFullYear();
     view = null; F = { id: '', name: sport(cup(k).format).event, year: y, date: '', time: '', hours: 4, place: cup(k).place || '', note: '', f: Rules.clean(cup(k).format), t: teamsOf(k), e: entryOf(k), live: !k || X.standing(matches(k, X)).champ ? 1 : 0, first: !k, code: newCode() }; go('settings1');
-    if (k && !practice) { const f = F; api('rpc/lctt_codes', { p_token: me.token, p_cup: k, p_code: null }).then(c => { if (F === f && !f.ownCode && c) { f.code = c; const box = $('t-code'); if (box) box.value = c; draw(); } }).catch(() => {}); }
+    if (k && !practice) { const f = F; api('rpc/ds_codes', { p_token: me.token, p_cup: k, p_code: null }).then(c => { if (F === f && !f.ownCode && c) { f.code = c; const box = $('t-code'); if (box) box.value = c; draw(); } }).catch(() => {}); }
   },
   editcup(m, d, e) {
     const c = cup(e.id), t = c.start && new Date(c.start), p = n => String(n).padStart(2, '0');
@@ -655,7 +655,7 @@ document.addEventListener('submit', async ev => {
   if (ev.target.id !== 'login') return;
   const b = $('enter'), k = id(), code = $('code') && $('code').value.trim(), side = code && ev.target.elements.team ? ev.target.elements.team.value : 'a'; b.disabled = true;
   try {
-    const x = code ? await api('rpc/lctt_code', { p_cup: k, p_code: code, p_team: side }) : await api('rpc/lctt_login', { p_name: 'admin', p_password: $('pw').value });
+    const x = code ? await api('rpc/ds_code', { p_cup: k, p_code: code, p_team: side }) : await api('rpc/ds_login', { p_name: 'admin', p_password: $('pw').value });
     if (x.token) { setMe(code ? { name: side, token: x.token, cup: k } : { name: 'admin', token: x.token }); toast(code ? R.ev ? 'Signed in. You can keep score.' : 'Signed in. You can pick players and keep score.' : 'Signed in as admin.'); return go(code ? lastTab : 'admin'); }
     toast(x.error === 'wait' ? (code ? 'Too many wrong tries. Try again later, or ask the admin for a new code.' : 'Too many wrong tries. Wait a minute and try again.') : code ? 'That code is not right for this tournament.' : 'That password is not right.');
   } catch { toast('Could not reach the server. Try again.'); }

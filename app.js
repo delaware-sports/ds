@@ -290,7 +290,6 @@ const V = {
     <div class="wrap"><p class="gist">${gist(R)}</p>${who()}
     ${s.tied ? `<section><h2>The decider</h2><div class="list" style="margin-top:14px">${card1(R.DECIDER, D)}</div></section>` : ''}
     ${live.some(m => !m.tb) ? `<section><h2>On the tables</h2><div class="list" style="margin-top:14px">${live.filter(m => !m.tb).map(m => card1(m, D)).join('')}</div></section>` : ''}
-    <section class="race"><div role="img" aria-label="${s.a} to ${s.b} of ${R.total} points"><i class="a" style="width:${s.a / R.total * 100}%"></i><i class="b" style="width:${s.b / R.total * 100}%"></i><b></b></div><p class="dim">Pass the middle line to win. ${s.left} of ${R.total} points still to play for.</p></section>
     <section class="rounds"><h2>Round by round</h2>${rows}</section>
     ${done.length ? `<section><h2>Latest results</h2><div class="list" style="margin-top:14px">${done.map(m => card1(m, D)).join('')}</div></section>` : ''}
     ${next.length && ready() ? `<section><h2>Up next</h2><div class="list" style="margin-top:14px">${next.map(m => card1(m, D)).join('')}</div></section>` : ''}</div>${s.champ ? '' : prize}

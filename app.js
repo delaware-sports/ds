@@ -216,7 +216,7 @@ const status = () => { if (note) return note; if (!me) return 'You are watching 
   return 'Signed in as captain of ' + ((doc('c/' + me.cup + '/teams/' + me.name) || {}).name || 'Team ' + COLOR[me.name]) + '. You can pick players and keep score.'; };
 const who = () => !ready() ? '' : `${view ? `<div class="row who-am"><b>${id() in cups() ? 'You are viewing ' + esc(label(cup())) + ', not the live tournament.' : ''}</b><a class="btn" href="#cup-live">Go to the live one</a></div>` : ''}<div class="row who-am"><span class="dim">${late ? 'Connection lost. Showing the last scores received and trying again.' : esc(status())}</span><span class="row">${admin() ? '<button class="btn main" id="adm" data-go="admin">Admin</button>' : ''}${practice ? '' : me ? '<button class="btn" id="out" data-act="signout">Sign out</button>' : '<button class="btn" id="in" data-go="signin">' + (!liveId() ? 'Admin sign in' : R.ev ? 'Scorer sign in' : 'Captain sign in') + '</button>'}</span></div>`;
 const save8 = c => !ahead(c) ? '' : `<section><h2>Save the date</h2><p>${esc(day(c.start))}, ${esc(clock(c.start))}${c.place ? '<br>' + esc(c.place) : ''}${c.note ? '<br><span class="dim">' + esc(c.note) + '</span>' : ''}</p><div class="row" style="margin-top:12px"><button class="btn main" id="ics" data-act="ics">Add to my calendar</button><a class="btn" href="${esc(gcal(id(), c))}" target="_blank" rel="noopener">Google Calendar</a><button class="btn" id="inv" data-act="invite">Share the invite</button></div><p class="dim" style="margin-top:8px">${phone ? 'This app also reminds you a week, a day and two hours before.' : 'Add to my calendar also sets reminders for a week, a day and two hours before.'}</p></section>`;
-const FOOT = () => (sport() === Sports.S.tt ? '<figure class="mem"><img src="memories.jpg" width="1400" height="1050" loading="lazy" alt="Cartoon of the group around a table tennis table with four gold trophies"><figcaption><h2>Memories</h2><p>The crew, the table and the trophies.</p></figcaption></figure>' : '') + '<div class="wrap"><p><a class="btn" href="#cups">All tournaments</a></p></div>';
+const FOOT = (last = '') => (sport() === Sports.S.tt ? '<figure class="mem"><img src="memories.jpg" width="1400" height="1050" loading="lazy" alt="Cartoon of the group around a table tennis table with four gold trophies"><figcaption><h2>Memories</h2><p>The crew, the table and the trophies.</p></figcaption></figure>' : '') + '<div class="wrap">' + last + '<p><a class="btn" href="#cups">All tournaments</a></p></div>';
 const bitsOf = on => on ? Array.from({ length: 26 }, (_, i) => `<span class="bit" style="left:${(i * 37) % 100}%;animation-delay:-${(i * 0.41) % 3.4}s"></span>`).join('') : '';
 const listOf = (h, ms, D, S) => ms.length ? `<section><h2>${h}</h2><div class="list" style="margin-top:14px">${ms.map(m => card2(m, D, S)).join('')}</div></section>` : '';
 
@@ -234,9 +234,9 @@ const EV = {
       : !s.played && ahead(c) && until(c.start) ? esc(day(c.start) + ', ' + clock(c.start)) + '<br>Starts ' + until(c.start) : s.played ? pl(s.left, 'match') + ' to go' : esc(formatLine(R));
     const half = (x, t) => `<section class="half ${t}"><h2>${esc(x[0])}</h2><div class="num">${x[1]}</div>${x[2] ? `<b>${x[2]}</b>` : ''}</section>`;
     return `<div class="table ev">${half(a, 'a')}${half(b, 'b')}<div class="net"></div>${bitsOf(s.champ)}<h1>${esc(label(c))}</h1><p class="say ${s.champ ? 'win' : ''}">${say}</p></div>
-    <div class="wrap">${who()}${s.champ ? '' : save8(c)}${s.top[2] !== undefined ? `<p><b>Third place:</b> ${esc(entrant(s.top[2]))}</p>` : ''}${listOf('On the tables', live, D, S)}
+    <div class="wrap">${who()}${s.top[2] !== undefined ? `<p><b>Third place:</b> ${esc(entrant(s.top[2]))}</p>` : ''}${listOf('On the tables', live, D, S)}
     <section class="race"><div role="img" aria-label="${s.played} of ${R.MATCHES.length} matches played"><i class="a" style="width:${s.played / R.MATCHES.length * 100}%;border-radius:4px"></i></div><p class="dim">${s.played} of ${pl(R.MATCHES.length, 'match')} played. ${esc(formatLine(R))}</p></section>
-    ${ready() ? listOf('Up next', next, D, S) : ''}${listOf('Latest results', done, D, S)}</div>${FOOT()}`;
+    ${ready() ? listOf('Up next', next, D, S) : ''}${listOf('Latest results', done, D, S)}</div>${FOOT(s.champ ? '' : save8(c))}`;
   },
   round(D, n) {
     const S = R.slots(D), open = R.MATCHES.find(m => !R.winner(D[m.id])); n = +n >= 1 && +n <= R.last ? n - 1 : open ? open.stage : R.last - 1;
@@ -287,14 +287,14 @@ const V = {
     }).join('');
     const prize = !hasTrophies(c) ? '' : `<figure class="mem prize"><img src="trophies.jpg" width="1400" height="1044" ${s.champ ? '' : 'loading="lazy"'} alt="Six gold table tennis trophies engraved Delaware Smash 2027 Champion, with a tall cup in the middle"><figcaption><h2>${s.champ ? esc(tname(s.champ)) + ' take these home' : 'This year’s trophies'}</h2><p>${s.champ ? 'Congratulations, champions.' : 'Six trophies are waiting for the 2027 champions.'}</p></figcaption></figure>`;
     return `<div class="table"><section class="half a"><h2>${esc(tname('a'))}</h2><div class="num">${s.a}</div></section><section class="half b"><h2>${esc(tname('b'))}</h2><div class="num">${s.b}</div></section><div class="net"></div>${bits}<h1>${esc(label(c))}</h1><p class="say ${s.champ ? 'win' : ''}">${story(s, D)}</p></div>${s.champ ? prize : ''}
-    <div class="wrap"><p class="gist">${gist(R)}</p>${who()}${s.champ ? '' : save8(c)}
+    <div class="wrap"><p class="gist">${gist(R)}</p>${who()}
     ${s.tied ? `<section><h2>The decider</h2><div class="list" style="margin-top:14px">${card1(R.DECIDER, D)}</div></section>` : ''}
     ${live.some(m => !m.tb) ? `<section><h2>On the tables</h2><div class="list" style="margin-top:14px">${live.filter(m => !m.tb).map(m => card1(m, D)).join('')}</div></section>` : ''}
     <section class="race"><div role="img" aria-label="${s.a} to ${s.b} of ${R.total} points"><i class="a" style="width:${s.a / R.total * 100}%"></i><i class="b" style="width:${s.b / R.total * 100}%"></i><b></b></div><p class="dim">Pass the middle line to win. ${s.left} of ${R.total} points still to play for.</p></section>
     <section class="rounds"><h2>Round by round</h2>${rows}</section>
     ${done.length ? `<section><h2>Latest results</h2><div class="list" style="margin-top:14px">${done.map(m => card1(m, D)).join('')}</div></section>` : ''}
     ${next.length && ready() ? `<section><h2>Up next</h2><div class="list" style="margin-top:14px">${next.map(m => card1(m, D)).join('')}</div></section>` : ''}</div>${s.champ ? '' : prize}
-    ${FOOT()}`;
+    ${FOOT(s.champ ? '' : save8(c))}`;
   },
   round(D, n) {
     if (R.ev) return EV.round(D, n);

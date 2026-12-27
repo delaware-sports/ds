@@ -115,7 +115,7 @@ const badge = (t, i) => ['Captain', 'Vice captain'][leads(team(t)).indexOf(i)] |
 const mine2 = t => admin() || !!me && me.name === t;       // whose players this person may change
 const pl = (n, w) => n + ' ' + w + (n === 1 ? '' : w === 'match' ? 'es' : 's');
 const rname = r => R.f.final && r === R.last ? 'Final' : 'Round ' + r;
-const title = m => m.label ? m.label : m.tb ? 'Deciding singles' : (m.final ? 'Championship ' : 'Round ' + m.round + ' ') + (m.kind === 's' ? 'singles ' : 'doubles ') + m.n;
+const title = m => m.label ? m.label : m.tb ? 'Deciding singles' : (m.final ? 'Championship' : 'Round ' + m.round) + (m.kind === 's' ? ' (Singles)' : ' (Doubles)') + ' Match ' + m.n;
 const worth = m => R.ev ? lengthOf(m.best) : m.tb ? 'Winner takes the cup' : pl(m.pts, 'point');
 const off = () => canWrite && ready() ? '' : ' disabled';
 const example = () => `Try ${R.f.to}–${R.f.to - R.f.by}${R.f.by > 1 ? ` or ${R.f.to + 1}–${R.f.to - 1}` : ''}.`;
@@ -209,7 +209,7 @@ function story(s, D) {
   if (s.a + s.b === 0) return Object.values(D).some(d => d.status === 'live') ? 'The first match is under way' : ahead(c) && until(c.start) ? esc(day(c.start) + ', ' + clock(c.start)) + '<br>Starts ' + until(c.start) : 'First to ' + R.need + ' points wins the cup';
   if (s.a === s.b) return 'All square with ' + pl(s.left, 'point') + ' left';
   const t = s.a > s.b ? 'a' : 'b';
-  return `${esc(tname(t))} lead by ${Math.abs(s.a - s.b)} and need ${R.need - s[t]} more`;
+  return `${esc(tname(t))} lead by ${pl(Math.abs(s.a - s.b), 'point')} and need ${R.need - s[t]} more`;
 }
 const status = () => { if (note) return note; if (!me) return 'You are watching live.'; if (me.name === 'admin') return 'Signed in as admin.';
   if (Rules.isEvent(cup(me.cup).format)) return 'Signed in as scorer. You can change names and keep score.';

@@ -290,7 +290,7 @@ const V = {
     <div class="wrap"><p class="gist">${gist(R)}</p>${who()}
     ${s.tied ? `<section><h2>The decider</h2><div class="list" style="margin-top:14px">${card1(R.DECIDER, D)}</div></section>` : ''}
     ${live.some(m => !m.tb) ? `<section><h2>On the tables</h2><div class="list" style="margin-top:14px">${live.filter(m => !m.tb).map(m => card1(m, D)).join('')}</div></section>` : ''}
-    <section class="rounds"><h2>Round by round</h2>${rows}</section>
+    <section class="rounds"><h2>Round by round</h2><button class="btn how" id="how" data-act="how" aria-expanded="${how}" aria-controls="howto">How points work</button>${how ? howPoints() : ''}<div class="rd head"><span></span><span></span><span>Points</span></div>${rows}</section>
     ${done.length ? `<section><h2>Latest results</h2><div class="list" style="margin-top:14px">${done.map(m => card1(m, D)).join('')}</div></section>` : ''}
     ${next.length && ready() ? `<section><h2>Up next</h2><div class="list" style="margin-top:14px">${next.map(m => card1(m, D)).join('')}</div></section>` : ''}</div>${s.champ ? '' : prize}
     ${FOOT(s.champ ? '' : save8(c))}`;
@@ -340,6 +340,8 @@ function cupCard(k, c, live, edit) {
   <div class="acts"><a class="btn" href="#cup-${k}">Open</a>${edit ? `<button class="btn main" id="ed-${k}" data-act="editcup" data-id="${k}">Edit</button>${c.start ? b('banner', 'Banner') : ''}${b('links', codeWord(k))}${k === live ? '' : b('golive', 'Make live')}${started(k) ? b('wipe', sure('wipe', 'Clear scores', 'Tap again to clear')) : ''}${b('drop', sure('drop', 'Delete', 'Tap again to delete'))}` : ''}</div></article>`;
 }
 
+let how = false; // showing how the points work
+const howPoints = () => `<div class="howto" id="howto"><p>The team that wins a match gets all its points. The other team gets none.</p><ul>${R.f.rounds.map((x, i) => `<li><b>${rname(i + 1)}</b><span>${pl(x.p, 'point')} for each win<br><small>${[x.s && x.s + ' singles', x.d && x.d + ' doubles'].filter(Boolean).join(', ')}: ${(x.s + x.d) * x.p} in total</small></span></li>`).join('')}</ul><p>First to ${R.need} points wins the cup.${R.total % 2 ? '' : R.f.decider ? ` At ${R.total / 2}–${R.total / 2}, one deciding singles match settles it.` : ` At ${R.total / 2}–${R.total / 2}, the cup is shared.`}</p></div>`;
 let boss = false;                                              // showing the admin password box
 const SIGNIN = () => { const ad = boss || location.hash === '#signin-admin' || !(id() in cups()); return `<div class="sheet" role="dialog" aria-label="Sign in"><form id="login">${ad
   ? `<div><h2>Admin sign in</h2><p class="dim">Creates and changes tournaments.</p></div><label class="pw"><b>Password</b><input id="pw" type="password" autocomplete="current-password" maxlength="72" required></label>`
@@ -565,6 +567,7 @@ const ACT = {
   links(m, d, e) { L = { id: e.id, code: '' }; go('links'); loadCode(); },
   async copycode(m, d, e) { try { await copy(e.text); toast('Copied. Send it privately.'); } catch { toast('Could not copy. Use the WhatsApp button instead.'); } },
   newcode(m, d, e) { if (twice('nc')) loadCode(newCode()); },
+  how() { how = !how; draw(); },
   boss() { boss = true; shown.over = null; if (document.activeElement) document.activeElement.blur(); draw(); $('pw').focus(); },
   invite() { share('invite', id(), cup()); },
   banner(m, d, e) { share('invite', e.id, cup(e.id)); },

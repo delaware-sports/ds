@@ -1,0 +1,3 @@
+#!/bin/bash
+# Gives the page's scripts a new version, so phones load an update at once instead of a saved copy.
+sed -i -E "s#(<script[^>]* src=\"?)([a-z]+\.js)(\?v=[0-9]+)?#\1\2?v=$(date +%s)#g" index.html && git add index.html

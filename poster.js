@@ -31,7 +31,7 @@ window.Poster = (() => {
     box(INK, 0, 520, W, 250); box('#fff', 0, 514, W, 8);
     text(p.title, W / 2 - (p.year ? 120 : 0), 566, p.year ? 740 : 980, 158, { min: 50 });
     if (p.year) { box(BALL, 838, 572, 200, 130, 14); x.textBaseline = 'middle'; x.textAlign = 'center'; x.fillStyle = INK; x.font = '800 92' + HEAD; x.fillText(p.year, 938, 642, 176); }
-    text(p.rule, W / 2, 718, 1000, 34, { body: 1, w: 600, min: 22 });
+    text(p.rule, W / 2, 718, 1000, 42, { body: 1, w: 700, min: 22 });
     // label, tilted like a sticker
     x.save(); x.translate(300, 498); x.rotate(-.05); box(p.off ? '#fff' : BALL, -262, -52, 524, 104, 12); text(p.label, 0, -34, 480, 74, { c: INK }); x.restore();
     // when | where

@@ -141,6 +141,7 @@ const link = k => location.origin + location.pathname + '#' + (cup(k).year && by
 let card = null, pic = null, picNo = 0;                       // what the share screen is showing
 const KIND = { invite: 'You’re invited', reminder: 'Reminder', moved: 'New date', cancelled: 'Cancelled' };
 const kindName = () => card.kind === 'moved' && !card.was ? 'New details' : KIND[card.kind];
+const gist = X => `${pl(X.MATCHES.length, 'match')}, ${pl(X.total, 'point')}. ${X.need} wins the cup.`;     // 28 matches, 80 points. 41 wins the cup.
 const formatLine = X => kindOf(X.f) + ', ' + Sports.length(X.f, X.f.best) + '.';
 const hasTrophies = c => c.year === 2027 && !Rules.isEvent(c.format) && sport(c.format) === Sports.S.tt;   // the photographed set is engraved for the 2027 table tennis cup
 function message() {
@@ -159,7 +160,7 @@ async function paintCard() {
   const c = card.cup, X = Rules.make(c.format), no = ++picNo; if (pic) URL.revokeObjectURL(pic.url); pic = null; draw();
   const blob = await window.Poster({ label: kindName(), title: c.name || NAME, year: c.year, off: card.kind === 'cancelled', trophies: hasTrophies(c) && card.kind !== 'cancelled',
     when: c.start ? day(c.start).replace(/ (\d+)$/, '\u00a0$1') : 'Date to be announced', time: c.start ? clock(c.start) : '', was: card.was ? day(card.was) : '', place: c.place || 'Venue to be announced', note: c.note || '',
-    stats: X.ev ? [[X.people, 'players'], [X.MATCHES.length, 'matches'], ...(X.f.best > 1 ? [[X.f.best, sport(X.f).part + 's at most']] : []), [X.f.to, sport(X.f).unit + 's ' + (X.f.best > 1 || sport(X.f).unit === 'point' ? 'a ' + sport(X.f).part : 'to win')]] : [[2 * X.f.n, 'players'], [X.last, X.last === 1 ? 'round' : 'rounds'], [X.MATCHES.length, 'matches'], [X.total, 'points']], art: sport(X.f).art, word: sport(X.f).word, rule: X.ev ? formatLine(X) : ([Sports.S.tt, Sports.S.other].includes(sport(X.f)) ? '' : sport(X.f).name + '. ') + `Two teams, one cup. First to ${X.need} points wins.`, link: link(card.id).replace(/^https?:\/\//, '') });
+    stats: X.ev ? [[X.people, 'players'], [X.MATCHES.length, 'matches'], ...(X.f.best > 1 ? [[X.f.best, sport(X.f).part + 's at most']] : []), [X.f.to, sport(X.f).unit + 's ' + (X.f.best > 1 || sport(X.f).unit === 'point' ? 'a ' + sport(X.f).part : 'to win')]] : [[2 * X.f.n, 'players'], [X.last, X.last === 1 ? 'round' : 'rounds'], [X.MATCHES.length, 'matches'], [X.total, 'points']], art: sport(X.f).art, word: sport(X.f).word, rule: X.ev ? formatLine(X) : ([Sports.S.tt, Sports.S.other].includes(sport(X.f)) ? '' : sport(X.f).name + '. ') + gist(X), link: link(card.id).replace(/^https?:\/\//, '') });
   if (no !== picNo || !blob) return;
   const name = (label(c) + ' ' + card.kind).replace(/[^\w ]+/g, '').trim().replace(/\s+/g, '-') + '.jpg';
   pic = { url: URL.createObjectURL(blob), name, file: new File([blob], name, { type: 'image/jpeg' }) }; draw();
@@ -286,7 +287,7 @@ const V = {
     }).join('');
     const prize = !hasTrophies(c) ? '' : `<figure class="mem prize"><img src="trophies.jpg" width="1400" height="1044" ${s.champ ? '' : 'loading="lazy"'} alt="Six gold table tennis trophies engraved Delaware Smash 2027 Champion, with a tall cup in the middle"><figcaption><h2>${s.champ ? esc(tname(s.champ)) + ' take these home' : 'This year’s trophies'}</h2><p>${s.champ ? 'Congratulations, champions.' : 'Six trophies are waiting for the 2027 champions.'}</p></figcaption></figure>`;
     return `<div class="table"><section class="half a"><h2>${esc(tname('a'))}</h2><div class="num">${s.a}</div></section><section class="half b"><h2>${esc(tname('b'))}</h2><div class="num">${s.b}</div></section><div class="net"></div>${bits}<h1>${esc(label(c))}</h1><p class="say ${s.champ ? 'win' : ''}">${story(s, D)}</p></div>${s.champ ? prize : ''}
-    <div class="wrap">${who()}${s.champ ? '' : save8(c)}
+    <div class="wrap"><p class="gist">${gist(R)}</p>${who()}${s.champ ? '' : save8(c)}
     ${s.tied ? `<section><h2>The decider</h2><div class="list" style="margin-top:14px">${card1(R.DECIDER, D)}</div></section>` : ''}
     ${live.some(m => !m.tb) ? `<section><h2>On the tables</h2><div class="list" style="margin-top:14px">${live.filter(m => !m.tb).map(m => card1(m, D)).join('')}</div></section>` : ''}
     <section class="race"><div role="img" aria-label="${s.a} to ${s.b} of ${R.total} points"><i class="a" style="width:${s.a / R.total * 100}%"></i><i class="b" style="width:${s.b / R.total * 100}%"></i><b></b></div><p class="dim">Pass the middle line to win. ${s.left} of ${R.total} points still to play for.</p></section>

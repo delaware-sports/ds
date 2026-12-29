@@ -4,28 +4,28 @@
 //   early: a part may end below its target (carrom, after the last board)   half: change ends in the deciding part
 (function (root) {
   const S = {
-    tt: { name: 'Table tennis', event: 'Delaware Smash', word: 'Smash!', art: 'smash.jpg', unit: 'point', part: 'game', serve: 'block', serving: 'Serving', half: to => Math.floor(to / 2), ends: true,
+    tt: { name: 'Table tennis', event: 'Delaware Smash', art: 'smash-photo.jpg', unit: 'point', part: 'game', serve: 'block', serving: 'Serving', half: to => Math.floor(to / 2), ends: true,
       ev: { to: 11, by: 2, every: 2, best: 5 }, team: { to: 21, by: 2, every: 5 }, tos: [7, 11, 15, 21, 25, 31], pick: ['by', 'every'], toText: 'Game to',
       note: 'Starts from the international (ITTF) rules: games to 11, win by 2, serve changes every 2 points. Best of 5 is our starting choice.' },
-    badminton: { name: 'Badminton', event: 'Delaware Badminton', word: 'Smash!', art: 'art-badminton.jpg', unit: 'point', part: 'game', serve: 'win', serving: 'Serving', half: to => Math.ceil(to / 2), ends: true,
+    badminton: { name: 'Badminton', event: 'Delaware Badminton', art: 'photo-badminton.jpg', unit: 'point', part: 'game', serve: 'win', serving: 'Serving', half: to => Math.ceil(to / 2), ends: true,
       ev: { to: 15, by: 2, best: 3 }, tos: [11, 15, 21], capFor: { 11: 15, 15: 21, 21: 30 }, pick: ['by', 'cap'], toText: 'Game to',
       note: 'Starts from the world (BWF) rules that begin on January 4, 2027: best of 3 games to 15, win by 2, capped at 21. Choose 21 for the earlier format, capped at 30.' },
-    pickleball: { name: 'Pickleball', event: 'Delaware Pickleball', word: 'Dink!', art: 'art-pickleball.jpg', unit: 'point', part: 'game', serve: '', half: to => Math.ceil(to / 2), ends: true,
+    pickleball: { name: 'Pickleball', event: 'Delaware Pickleball', art: 'photo-arena.jpg', plain: true, unit: 'point', part: 'game', serve: '', half: to => Math.ceil(to / 2), ends: true,
       ev: { to: 11, by: 2, best: 3 }, tos: [11, 15, 21], pick: ['by'], toText: 'Game to',
       note: 'Starts from the usual USA Pickleball format: best of 3 games to 11, win by 2.' },
-    tennis: { name: 'Tennis', event: 'Delaware Tennis', word: 'Ace!', art: 'art-tennis.jpg', unit: 'game', part: 'set', serve: 'block', serving: 'Serving', ends: true,
+    tennis: { name: 'Tennis', event: 'Delaware Tennis', art: 'photo-tennis.jpg', unit: 'game', part: 'set', serve: 'block', serving: 'Serving', ends: true,
       ev: { to: 6, by: 2, every: 1, best: 3 }, tos: [4, 6, 8], capFor: { 4: 5, 6: 7, 8: 9 }, pick: [], toText: 'Games to win a set',
       note: 'Starts from the ITF rules: best of 3 sets to 6 games, win by 2, with a tie-break at 6–6. Tap once for each game won, and count the tie-break as one game.' },
-    carrom: { name: 'Carrom', event: 'Delaware Carrom', word: 'Strike!', art: 'art-carrom.jpg', unit: 'point', part: 'game', serve: '', early: 'the last board', ends: true,
+    carrom: { name: 'Carrom', event: 'Delaware Carrom', art: 'photo-arena.jpg', plain: true, unit: 'point', part: 'game', serve: '', early: 'the last board', ends: true,
       ev: { to: 25, by: 1, best: 3 }, tos: [21, 25, 29], pick: [], toText: 'Game to',
       note: 'Starts from the international (ICF) rules: games to 25 points or 8 boards, whichever comes first. Best of 3 is our starting choice.' },
-    darts: { name: 'Darts', event: 'Delaware Darts', word: 'Bullseye!', art: 'art-darts.jpg', unit: 'leg', part: 'set', serve: 'block', serving: 'Throws first',
+    darts: { name: 'Darts', event: 'Delaware Darts', art: 'photo-arena.jpg', plain: true, unit: 'leg', part: 'set', serve: 'block', serving: 'Throws first',
       ev: { to: 3, by: 1, every: 1, best: 1 }, tos: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], pick: [], toText: 'Legs to win', variants: ['501', '301', '701'], variantText: 'Start from', finish: ', straight start, double to finish',
       note: 'Starts from the world (WDF) game: 501, straight start, double to finish. First to 3 legs is our starting choice. Tap once for each leg won.' },
-    pool: { name: 'Pool', event: 'Delaware Pool', word: 'Rack ’em!', art: 'art-pool.jpg', unit: 'rack', part: 'set', serve: 'block', serving: 'Breaks',
+    pool: { name: 'Pool', event: 'Delaware Pool', art: 'photo-arena.jpg', plain: true, unit: 'rack', part: 'set', serve: 'block', serving: 'Breaks',
       ev: { to: 5, by: 1, every: 1, best: 1 }, tos: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15], pick: [], toText: 'Race to (racks)', variants: ['8-ball', '9-ball', '10-ball'], variantText: 'Game',
       note: 'A race to 5 racks with alternate breaks is our starting choice. Change it to suit your tables and time.' },
-    other: { name: 'Other sport', event: 'Delaware Sports Cup', word: 'Game on!', art: 'art-other.jpg', unit: 'point', part: 'game', serve: '', ends: false,
+    other: { name: 'Other sport', event: 'Delaware Sports Cup', art: 'photo-arena.jpg', plain: true, unit: 'point', part: 'game', serve: '', ends: false,
       ev: { to: 11, by: 2, best: 3 }, tos: [1, 3, 5, 7, 9, 11, 15, 21, 25, 30], pick: ['by'], toText: 'Game to', note: 'Set the scoring to fit your sport.' }
   };
   const LIST = Object.keys(S).map(k => [k, S[k].name]);

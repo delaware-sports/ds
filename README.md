@@ -33,7 +33,7 @@ the ITTF method: match points, then only the matches between those level.
 | `index.html` | Page shell and styles |
 | `config.js` | Supabase address and public key |
 | `supabase/setup.sql` | Tables, security rules and the admin login |
-| `smash.jpg`, `art-*.jpg` | Cartoon scene for each sport on the shareable pictures |
+| `smash-photo.jpg`, `photo-*.jpg` | AI-made photo for each sport on the shareable pictures. `photo-arena.jpg` with the sport’s name is used until a sport has its own |
 | `memories.jpg` | Cartoon group picture on the Scores page |
 | `trophies.jpg` | This year's trophies on the Scores page |
 | `tests/` | Rules tests: `node --test tests/*.test.js` |

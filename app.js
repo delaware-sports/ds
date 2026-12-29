@@ -121,10 +121,12 @@ const off = () => canWrite && ready() ? '' : ' disabled';
 const example = () => `Try ${R.f.to}–${R.f.to - R.f.by}${R.f.by > 1 ? ` or ${R.f.to + 1}–${R.f.to - 1}` : ''}.`;
 const lengthOf = (best, f = R.f) => Sports.cap1(Sports.length(f, best));
 
-/* dates show in each viewer's own time zone */
-const D8 = { weekday: 'long', month: 'long', day: 'numeric' }, HM = { hour: 'numeric', minute: '2-digit' };
+/* dates always show in Delaware time, wherever the phone is */
+const ZONE = 'America/New_York';
+const D8 = { timeZone: ZONE, weekday: 'long', month: 'long', day: 'numeric' }, HM = { timeZone: ZONE, hour: 'numeric', minute: '2-digit' };
 const day = t => new Date(t).toLocaleDateString('en-US', D8), clock = t => new Date(t).toLocaleTimeString('en-US', HM);
-const until = t => { const f = x => { const d = new Date(x); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); }, n = Math.round((f(t) - f(Date.now())) / 864e5); return n < 0 ? '' : n === 0 ? 'today' : n === 1 ? 'tomorrow' : 'in ' + n + ' days'; };
+const until = t => { const f = x => Date.parse(new Date(x).toLocaleDateString('en-CA', { timeZone: ZONE })), n = Math.round((f(t) - f(Date.now())) / 864e5); return n < 0 ? '' : n === 0 ? 'today' : n === 1 ? 'tomorrow' : 'in ' + n + ' days'; };
+const fromZone = (date, time) => { const want = Date.parse(date + 'T' + time + ':00Z'); let t = want; for (let i = 0; i < 2; i++) t += want - Date.parse(new Date(t).toLocaleString('sv-SE', { timeZone: ZONE }).replace(' ', 'T') + 'Z'); return t; };
 const ends = c => c.start + (c.hours || 4) * 36e5, ahead = c => c.start && ends(c) > Date.now();
 // Links carry the name and year: #delaware-smash-2027. #2027 and #cup-<id> work too, and the id is used if two share a name and year.
 const slug = c => ((c.name || NAME).toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'tournament') + '-' + c.year;
@@ -702,8 +704,8 @@ const ACT = {
     if (k && !practice) { const f = F; api('rpc/ds_codes', { p_token: me.token, p_cup: k, p_code: null }).then(c => { if (F === f && !f.ownCode && c) { f.code = c; const box = $('t-code'); if (box) box.value = c; draw(); } }).catch(() => {}); }
   },
   editcup(m, d, e) {
-    const c = cup(e.id), t = c.start && new Date(c.start), p = n => String(n).padStart(2, '0');
-    F = { id: e.id, name: c.name || NAME, year: c.year, date: t ? `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}` : '', time: t ? `${p(t.getHours())}:${p(t.getMinutes())}` : '', hours: c.hours || 4, place: c.place || '', note: c.note || '', f: Rules.clean(c.format), lock: started(e.id), pool: poolOf(e.id).join('\n'), t: teamsOf(e.id), e: entryOf(e.id) }; F.t0 = JSON.stringify(F.t); F.listed = c.pool || []; F.final = !!c.final; F.e0 = JSON.stringify(F.e); go('settings1');
+    const c = cup(e.id), t = c.start && new Date(c.start);
+    F = { id: e.id, name: c.name || NAME, year: c.year, date: t ? t.toLocaleDateString('en-CA', { timeZone: ZONE }) : '', time: t ? t.toLocaleTimeString('en-GB', { timeZone: ZONE, hour: '2-digit', minute: '2-digit' }) : '', hours: c.hours || 4, place: c.place || '', note: c.note || '', f: Rules.clean(c.format), lock: started(e.id), pool: poolOf(e.id).join('\n'), t: teamsOf(e.id), e: entryOf(e.id) }; F.t0 = JSON.stringify(F.t); F.listed = c.pool || []; F.final = !!c.final; F.e0 = JSON.stringify(F.e); go('settings1');
   },
   addround() { const r = F.f.rounds, l = r.at(-1); r.push({ ...l, p: Math.min(20, l.p + 1) }); draw(); },
   rmround(m, d, e) { F.f.rounds.splice(+e.i, 1); draw(); },
@@ -714,7 +716,7 @@ const ACT = {
     if (!F.date) return toast('Choose the date.');
     if (!F.time) return toast('Choose the start time.');
     if (!F.place.trim()) return toast('Enter the venue.');
-    const start = new Date(F.date + 'T' + F.time).getTime(); if (start !== start) return toast('Check the date and time.');
+    const start = fromZone(F.date, F.time); if (start !== start) return toast('Check the date and time.');
     const old = F.id ? cup(F.id) : null, k = F.id || year + 'x' + Math.random().toString(36).slice(2, 6), f = F.lock ? Rules.clean(old.format) : Rules.clean(F.f), shift = old && old.start && start && old.start !== start;
     if (Rules.check(f).length) return;
     const c = { name, year, start, hours: +F.hours, place: F.place.trim(), note: F.note.trim(), format: f, was: shift ? old.start : (old && old.was) || 0 };

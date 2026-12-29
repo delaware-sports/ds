@@ -137,6 +137,11 @@ function byLink(h) {
 const hashCup = () => loaded ? byLink(location.hash.slice(1)) : '';
 const link = k => location.origin + location.pathname + '#' + (cup(k).year && byLink(slug(cup(k))) === k ? slug(cup(k)) : 'cup-' + k);
 
+// The invite has its own link, /invite/#name-year. It shows the invite until the admin starts the tournament (or a match starts), then the live scores.
+const isOn = k => !!cup(k).on || started(k);
+const inviting = k => !!cups()[k] && !isOn(k) && !(cup(k).start && ends(cup(k)) < Date.now());
+const inviteLink = k => link(k).replace(/(index\.html)?#/, 'invite/#');
+
 /* ---------- invites, reminders and calendar ---------- */
 let card = null, pic = null, picNo = 0;                       // what the share screen is showing
 const KIND = { invite: 'You’re invited', reminder: 'Reminder', moved: 'New date', cancelled: 'Cancelled' };
@@ -153,14 +158,18 @@ function message() {
   if (!X.ev && sport(X.f) !== Sports.S.tt) l.push(kindOf(X.f) + '.');
   if (X.ev) { l.push(formatLine(X)); if (card.kind === 'reminder' && ((doc('c/' + card.id + '/teams/a') || {}).players || []).some(Boolean)) l.push((X.f.mode === 'd' ? 'Pairs: ' : 'Players: ') + X.N.map(e => entrant(e, card.id, X)).join(', ')); }
   else if (card.kind === 'reminder') for (const t of ['a', 'b']) { const d = doc('c/' + card.id + '/teams/' + t) || {}, p = (d.players || []).slice(0, X.f.n).filter(Boolean); if (p.length) l.push((d.name || 'Team ' + COLOR[t]) + ': ' + p.join(', ')); }
-  l.push((card.kind === 'moved' ? 'Please add the new date to your calendar: ' : 'Add it to your calendar and follow live: ') + link(card.id));
+  l.push((card.kind === 'moved' ? 'Please add the new date to your calendar: ' : 'Add it to your calendar and follow live: ') + (inviting(card.id) ? inviteLink(card.id) : link(card.id)));
   return l.join('\n');
 }
+function posterOf(k, c, kind, was, kindText) {
+  const X = Rules.make(c.format), photo = ((SB.intro || {})[k] || {}).art;
+  return window.Poster({ label: kindText, title: c.name || NAME, year: c.year, off: kind === 'cancelled', trophies: hasTrophies(c) && kind !== 'cancelled',
+    when: c.start ? day(c.start).replace(/ (\d+)$/, '\u00a0$1') : 'Date to be announced', time: c.start ? clock(c.start) : '', was: was ? day(was) : '', place: c.place || 'Venue to be announced', note: c.note || '',
+    stats: X.ev ? [[X.people, 'players'], [X.MATCHES.length, 'matches'], ...(X.f.best > 1 ? [[X.f.best, sport(X.f).part + 's at most']] : []), [X.f.to, sport(X.f).unit + 's ' + (X.f.best > 1 || sport(X.f).unit === 'point' ? 'a ' + sport(X.f).part : 'to win')]] : [[2 * X.f.n, 'players'], [X.last, X.last === 1 ? 'round' : 'rounds'], [X.MATCHES.length, 'matches'], [X.total, 'points']], art: photo || sport(X.f).art, word: photo || !sport(X.f).plain ? '' : sport(X.f) === Sports.S.other ? 'Game on' : sport(X.f).name, rule: X.ev ? formatLine(X) : ([Sports.S.tt, Sports.S.other].includes(sport(X.f)) ? '' : sport(X.f).name + '. ') + gist(X), link: link(k).replace(/^https?:\/\//, '') });
+}
 async function paintCard() {
-  const c = card.cup, X = Rules.make(c.format), no = ++picNo, photo = ((SB.intro || {})[card.id] || {}).art; if (pic) URL.revokeObjectURL(pic.url); pic = null; draw();
-  const blob = await window.Poster({ label: kindName(), title: c.name || NAME, year: c.year, off: card.kind === 'cancelled', trophies: hasTrophies(c) && card.kind !== 'cancelled',
-    when: c.start ? day(c.start).replace(/ (\d+)$/, '\u00a0$1') : 'Date to be announced', time: c.start ? clock(c.start) : '', was: card.was ? day(card.was) : '', place: c.place || 'Venue to be announced', note: c.note || '',
-    stats: X.ev ? [[X.people, 'players'], [X.MATCHES.length, 'matches'], ...(X.f.best > 1 ? [[X.f.best, sport(X.f).part + 's at most']] : []), [X.f.to, sport(X.f).unit + 's ' + (X.f.best > 1 || sport(X.f).unit === 'point' ? 'a ' + sport(X.f).part : 'to win')]] : [[2 * X.f.n, 'players'], [X.last, X.last === 1 ? 'round' : 'rounds'], [X.MATCHES.length, 'matches'], [X.total, 'points']], art: photo || sport(X.f).art, word: photo || !sport(X.f).plain ? '' : sport(X.f) === Sports.S.other ? 'Game on' : sport(X.f).name, rule: X.ev ? formatLine(X) : ([Sports.S.tt, Sports.S.other].includes(sport(X.f)) ? '' : sport(X.f).name + '. ') + gist(X), link: link(card.id).replace(/^https?:\/\//, '') });
+  const c = card.cup, no = ++picNo; if (pic) URL.revokeObjectURL(pic.url); pic = null; draw();
+  const blob = await posterOf(card.id, c, card.kind, card.was, kindName());
   if (no !== picNo || !blob) return;
   const name = (label(c) + ' ' + card.kind).replace(/[^\w ]+/g, '').trim().replace(/\s+/g, '-') + '.jpg';
   pic = { url: URL.createObjectURL(blob), name, file: new File([blob], name, { type: 'image/jpeg' }) }; draw();
@@ -336,8 +345,9 @@ const V = {
 function cupCard(k, c, live, edit) {
   const X = rulesOf(k), D = matches(k, X), s = X.standing(D), nm = t => X.ev ? entrant(s.top[0], k, X) : (doc('c/' + k + '/teams/' + t) || {}).name || 'Team ' + COLOR[t];
   const b = (act, text, x = '') => `<button class="btn" id="${act}-${k}" data-act="${act}" data-id="${k}"${x}>${text}</button>`, sure = (a, t, u) => armed === a + k ? u : t;
-  return `<article class="m ${k === live ? 'live' : ''}"><div class="top"><b>${k === live ? 'Live tournament' : s.champ ? 'Finished' : started(k) ? 'Under way' : 'Upcoming'}</b><span>${X.ev ? '' : pl(X.last, 'round') + ', '}${pl(X.MATCHES.length, 'match')}</span></div><h3>${esc(label(c))}</h3><p>${kindOf(X.f)}</p><p>${c.start ? esc(day(c.start) + ', ' + clock(c.start)) : 'No date yet'}${c.place ? '<br>' + esc(c.place) : ''}</p>${started(k) ? `<p><b>${s.champ ? esc(nm(s.champ)) + ' won ' : ''}${X.ev ? s.champ ? '' : s.played + ' of ' + X.MATCHES.length + ' played' : s.champ === 'b' ? s.b + '–' + s.a : s.a + '–' + s.b}</b></p>` : ''}
-  <div class="acts"><a class="btn" href="#cup-${k}">Open</a>${edit ? `<button class="btn main" id="ed-${k}" data-act="editcup" data-id="${k}">Edit</button>${c.start ? b('banner', 'Banner') : ''}${started(k) ? '' : b('names', 'Players')}${b('links', codeWord(k))}${k === live ? '' : b('golive', 'Make live')}${started(k) ? b('wipe', sure('wipe', 'Clear scores', 'Tap again to clear')) : ''}${b('drop', sure('drop', 'Delete', 'Tap again to delete'))}` : ''}</div></article>`;
+  return `<article class="m ${k === live ? 'live' : ''}"><div class="top"><b>${k === live ? 'Live tournament' : s.champ ? 'Finished' : isOn(k) ? 'Under way' : 'Upcoming'}</b><span>${X.ev ? '' : pl(X.last, 'round') + ', '}${pl(X.MATCHES.length, 'match')}</span></div><h3>${esc(label(c))}</h3><p>${kindOf(X.f)}</p><p>${c.start ? esc(day(c.start) + ', ' + clock(c.start)) : 'No date yet'}${c.place ? '<br>' + esc(c.place) : ''}</p>${started(k) ? `<p><b>${s.champ ? esc(nm(s.champ)) + ' won ' : ''}${X.ev ? s.champ ? '' : s.played + ' of ' + X.MATCHES.length + ' played' : s.champ === 'b' ? s.b + '–' + s.a : s.a + '–' + s.b}</b></p>` : ''}
+  ${!edit || started(k) || s.champ ? '' : cup(k).on ? `<p><b>Started.</b> The invite link opens the live scores.</p><button class="btn go" id="stop-${k}" data-act="start0" data-id="${k}">Undo start</button>` : `<button class="btn main go" id="start-${k}" data-act="start0" data-id="${k}">${sure('start', 'Start tournament', 'Tap again to start')}</button>`}
+  <div class="acts"><a class="btn" href="#cup-${k}">Open</a>${edit ? `<button class="btn main" id="ed-${k}" data-act="editcup" data-id="${k}">Edit</button>${c.start ? b('banner', 'Banner') : ''}${started(k) ? '' : b('names', 'Players')}${inviting(k) ? b('copyinvite', 'Copy invite link') : ''}${b('links', codeWord(k))}${k === live ? '' : b('golive', 'Make live')}${started(k) ? b('wipe', sure('wipe', 'Clear scores', 'Tap again to clear')) : ''}${b('drop', sure('drop', 'Delete', 'Tap again to delete'))}` : ''}</div></article>`;
 }
 
 let how = false; // showing how the points work
@@ -536,22 +546,35 @@ function paint(id, html) {
 }
 // The page before the teams are picked (see DS.intro in config.js).
 function introOf() {
-  const all = SB.intro || {}, h = location.hash.slice(1), k = ready() ? id() : Object.keys(all).find(k => !h || h === 'board' || h === all[k].link || h === 'cup-' + k), x = all[k];
-  if (!x || Date.now() >= x.until || (ready() && !cups()[k])) return null;
+  const all = SB.intro || {}, h = location.hash.slice(1).replace(/^invite-?/, ''), k = ready() ? id() : Object.keys(all).find(k => !h || h === 'board' || h === all[k].link || h === 'cup-' + k), x = all[k];
+  if (!x || Date.now() >= x.until || (ready() && (!cups()[k] || isOn(k)))) return null;
   const named = t => ((doc('c/' + k + '/teams/' + t) || {}).players || []).slice(0, R.f.n).filter(p => p && p.trim().length > 1).length === R.f.n;
   return named('a') && named('b') ? null : { ...x, players: ready() ? poolOf(k) : x.players };
 }
 const roster = (p, caps = []) => `<ol class="roster" style="grid-template-rows:repeat(${Math.ceil(p.length / 2)},auto)">${p.map(x => `<li><span>${esc(x)}</span>${caps.includes(x) ? '<b>Captain</b>' : ''}</li>`).join('')}</ol>`;
 // Any upcoming team cup shows its list of players until the teams are filled in.
 const lineupSoon = () => { const p = cup().pool || [], n = ['a', 'b'].flatMap(t => (team(t).players || []).slice(0, R.f.n)).filter(Boolean).length; return p.length && !started(id()) && n < Math.min(p.length, 2 * R.f.n) ? `<section><h2>Players</h2><p>${p.length} confirmed. The teams are not picked yet.</p>${roster(p)}</section>` : ''; };
-const INTRO = x => `<img class="bnr" src="${x.banner}" width="1080" height="1680" alt="${esc(x.alt)}"><div class="wrap intro">${me || practice ? who() : ''}
-  <section class="pickday"><h2>Teams are picked on ${esc(x.pick)}</h2><p>Captains <b>${x.captains.map(esc).join('</b> and <b>')}</b> will choose the two teams.</p></section>
-  <section><h2>Players</h2><p>${x.players.length} confirmed.</p>${roster(x.players, x.captains)}</section>
-  <section><h2>Points and how to win</h2><p class="gist">${gist(R)}</p>${howPoints()}</section>
-  ${me || practice || !ready() ? '' : '<p><button class="btn" id="in" data-go="signin">Captain sign in</button></p>'}</div>`;
+const SIDES = (caps = []) => `<section><h2>The teams</h2><div class="sides">${['a', 'b'].map(t => `<div class="${t}"><h3>${esc(tname(t))}</h3><ol>${R.N.map(i => `<li>${esc(pname(t, i))}${(caps.length ? caps.includes(pname(t, i)) : leads(team(t))[0] === i) ? ' <b>Captain</b>' : ''}</li>`).join('')}</ol></div>`).join('')}</div></section>`;
+const INTRO = x => `${x.banner ? `<img class="bnr" src="${x.banner}" width="1080" height="1680" alt="${esc(x.alt)}">` : '<p class="wrap">Making the banner</p>'}<div class="wrap intro">${me || practice ? who() : ''}
+  ${x.sides ? SIDES(x.captains) : `${x.pick ? `<section class="pickday"><h2>Teams are picked on ${esc(x.pick)}</h2><p>Captains <b>${x.captains.map(esc).join('</b> and <b>')}</b> will choose the two teams.</p></section>` : ''}
+  ${x.players.length ? `<section><h2>Players</h2><p>${x.players.length} confirmed.</p>${roster(x.players, x.captains)}</section>` : ''}`}
+  <section><h2>${R.ev ? 'The format' : 'Points and how to win'}</h2>${R.ev ? `<p>${esc(formatLine(R))}</p><ul>${Sports.lines(R.f, R.f.best, R.f.bestF).filter(Boolean).map(l => `<li>${l}</li>`).join('')}</ul>` : `<p class="gist">${gist(R)}</p>${howPoints()}`}</section>
+  ${x.save || ''}${me || practice || !ready() ? '' : `<p><button class="btn" id="in" data-go="signin">${R.ev ? 'Scorer' : 'Captain'} sign in</button></p>`}</div>`;
+// The invite page of any tournament. Its banner is drawn here unless config.js names a ready-made one.
+let inv = { key: '', url: '' };
+V.invite = () => {
+  if (!ready()) return `<div class="wrap"><p>${late ? 'The invite cannot be reached yet. Still trying.' : 'Loading the invite'}</p></div>`;
+  const k = id(), c = cup(), x = (SB.intro || {})[k] || {}, full = t => (team(t).players || []).slice(0, R.f.n).filter(p => p && p.trim().length > 1).length === R.f.n, key = JSON.stringify([k, c.name, c.year, c.start, c.place, c.note, c.format]);
+  if (!x.banner && inv.key !== key) { if (inv.url) URL.revokeObjectURL(inv.url); inv = { key, url: '' }; posterOf(k, c, 'invite', 0, KIND.invite).then(b => { if (b && inv.key === key) { inv.url = URL.createObjectURL(b); draw(); } }); }
+  const sides = !R.ev && full('a') && full('b'), people = R.ev ? R.N.map(e => entrant(e)).filter(n => !/^(Player|Pair) \d+$/.test(n)) : poolOf(k);
+  return INTRO({ banner: x.banner || inv.url, alt: x.alt || message4(c), captains: x.captains || [], pick: x.pick, players: people, sides, save: x.banner && c.start !== x.until ? '' : save8(c) });       // no second date under a ready-made banner that says another time
+};
+const message4 = c => `You’re invited: ${label(c)}. ${c.start ? day(c.start) + ', ' + clock(c.start) + '. ' : ''}${c.place || ''}`;
 const TABS = [['board', 'Scores'], ['round', 'Matches'], ['teams', 'Teams'], ['players', 'MVP'], ['rules', 'Rules']];
 function draw() {
-  const hit = hashCup(); let [name, arg] = (location.hash.slice(1) || 'board').split('-');
+  let hit = hashCup();
+  if (loaded && /^#invite(-|$)/.test(location.hash)) { const h = location.hash.slice(8), k = byLink(h) || (cups()[h.replace(/^cup-/, '')] ? h.replace(/^cup-/, '') : liveId()); if (k && inviting(k)) view = k; else hit = k; }
+  let [name, arg] = (location.hash.slice(1) || 'board').split('-');
   if (hit) { name = 'cup'; arg = hit; lastTab = 'cup-' + hit; }
   if (name === 'cup' && arg) { view = arg; }
   sync(); try { view ? sessionStorage.setItem('ds_view', view) : sessionStorage.removeItem('ds_view'); } catch {}
@@ -560,8 +583,8 @@ function draw() {
   const [tab, targ] = lastTab.split('-');
   const none = ready() && !liveId() && !(doc('cups/' + id()) || {}).gone && !['admin', 'cups'].includes(tab);
   const pre = !['admin', 'cups'].includes(tab) && introOf(), inside = !!me || practice;
-  paint('view', none ? V.none() : pre && (!inside || ['board', 'cup'].includes(tab)) ? INTRO(pre) : V[tab](D, targ));
-  paint('nav', pre && !inside ? '' : (R.ev ? EV.tabs() : TABS).map(([k, l]) => `<a href="#${k}" ${k === (tab === 'cup' ? 'board' : tab) ? 'aria-current="page"' : ''}>${l}</a>`).join(''));
+  paint('view', none ? V.none() : tab === 'invite' && ready() ? V.invite() : pre && (!inside || ['board', 'cup', 'invite'].includes(tab)) ? INTRO(pre) : V[tab](D, targ));
+  paint('nav', (pre || tab === 'invite') && !inside ? '' : (R.ev ? EV.tabs() : TABS).map(([k, l]) => `<a href="#${k}" ${k === (tab === 'cup' ? 'board' : tab) ? 'aria-current="page"' : ''}>${l}</a>`).join(''));
   paint('over', name === 'signin' && !admin() ? SIGNIN() : name === 'settings1' && F && admin() ? FORM() : name === 'links' && L && admin() ? LINKS() : name === 'names' && P && admin() ? NAMES() : name === 'poster' && card ? POSTER() : m && ready() && canWrite ? O[name](D, m) : '');
   document.body.style.overflow = $('over').innerHTML ? 'hidden' : '';
   if (phone) { const on = !!document.querySelector('.ump'); if (on !== awake) phone.awake(awake = on); }     // keep the screen on while scoring
@@ -626,6 +649,12 @@ const ACT = {
   clear(m, d) { if (twice('clear')) { put(at('matches/' + m.id), { a: d.a, b: d.b }); go(lastTab); } },
   draw() { const D = matches(); if (R.MATCHES.some(m => R.early(m) && D[m.id] && (D[m.id].a || D[m.id].b)) && !twice('draw')) return; armed = ''; const x = R.draw(); for (const id in x) put(at('matches/' + id), x[id]); toast('The lineups are set.'); },
   ics() { const c = cup(); if (phone) return phone.calendar(label(c), c.start, ends(c), c.place || '', (c.note ? c.note + '\n' : '') + link(id())); const u = URL.createObjectURL(new Blob([ics(id(), c)], { type: 'text/calendar' })); download(u, label(c).replace(/[^\w ]+/g, '').trim().replace(/\s+/g, '-') + '.ics'); toast('Open the downloaded file to add it with its reminders.'); setTimeout(() => URL.revokeObjectURL(u), 60000); },
+  start0(m, d, e) {
+    const k = e.id, c = { ...cup(k) }; if (!c.on && !twice('start' + k)) return;
+    if (c.on) delete c.on; else c.on = Date.now();
+    save('cups/' + k, c); toast(c.on ? 'Started. The invite link now opens the live scores.' : 'Not started. The invite link shows the invite again.');
+  },
+  async copyinvite(m, d, e) { try { await copy(inviteLink(e.id)); toast('Invite link copied.'); } catch { toast(inviteLink(e.id)); } },
   split() { if (!readNames(F.pool).length) return toast('Add the players first.'); dividePool(true); toast('Teams shuffled. Change anyone below, then save.'); },
   names(m, d, e) { const k = e.id, ev = rulesOf(k).ev, x = t => doc('c/' + k + '/teams/' + t) || {}; P = { id: k, list: (ev ? (x('a').players || []).filter(Boolean) : poolOf(k)).join('\n'), a: x('a').name || '', b: x('b').name || '' }; go('names'); },
   links(m, d, e) { L = { id: e.id, code: '' }; go('links'); loadCode(); },
@@ -667,6 +696,7 @@ const ACT = {
     const old = F.id ? cup(F.id) : null, k = F.id || year + 'x' + Math.random().toString(36).slice(2, 6), f = F.lock ? Rules.clean(old.format) : Rules.clean(F.f), shift = old && old.start && start && old.start !== start;
     if (Rules.check(f).length) return;
     const c = { name, year, start, hours: +F.hours, place: F.place.trim(), note: F.note.trim(), format: f, was: shift ? old.start : (old && old.was) || 0 };
+    if (old && old.on) c.on = old.on;
     if (!Rules.isEvent(f)) { const p = readNames(F.pool); if (p.length > 40) return toast('The list can hold 40 names.'); if (p.length) c.pool = p; }
     $('toast').textContent = '';
     if (old && !F.lock && JSON.stringify(f) !== JSON.stringify(Rules.clean(old.format))) { let n = 0; for (const p of every()) if (p.startsWith('c/' + k + '/matches/') && (doc(p).a || doc(p).b)) { save(p, {}); n++; } if (n) toast('The format changed, so the lineups were cleared.'); }

@@ -67,3 +67,4 @@ Use one scorer per match: if two people score the same match at once, the last t
 ## Android app
 
 `android/` holds the Android app: it shows the live site and adds picture sharing and automatic reminders. Build with `android/build-apk.sh`. The signing key is kept outside this repo.
+| `invite/index.html` | The separate invite link. Its title, text and picture are what WhatsApp shows; update them for each tournament |

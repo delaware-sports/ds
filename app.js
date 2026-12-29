@@ -597,6 +597,17 @@ function draw() {
   if (phone) { const on = !!document.querySelector('.ump'); if (on !== awake) phone.awake(awake = on); }     // keep the screen on while scoring
   if (ready()) document.title = liveId() || view ? label(cup()).trim() : SITE;
 }
+// Phones keep a saved copy of the page. This notices a newer version and opens it, but never while someone is typing or scoring.
+const myVersion = ((document.querySelector('script[src*="app.js?v="]') || {}).src || '').split('?v=')[1];
+async function newest() {
+  if (!myVersion || document.hidden) return;
+  try {
+    const v = ((await (await fetch(location.pathname, { cache: 'no-store' })).text()).match(/app\.js\?v=(\d+)/) || [])[1], f = document.activeElement;
+    if (!v || v === myVersion || sessionStorage.getItem('ds_fresh') === v || sending || $('over').innerHTML || (f && /INPUT|TEXTAREA|SELECT/.test(f.tagName))) return;
+    sessionStorage.setItem('ds_fresh', v); location.replace(location.pathname + '?v=' + v + location.hash);
+  } catch {}
+}
+newest(); setInterval(newest, 60000); document.addEventListener('visibilitychange', newest);
 let lastHash = '';
 function route() { armed = ''; boss = false; if (location.hash !== '#settings1') F = null; shown.over = null; if (document.activeElement) document.activeElement.blur(); draw(); const h = location.hash; if ((V[h.slice(1).split('-')[0]] || hashCup()) && lastHash && !O[lastHash.slice(1).split('-')[0]]) scrollTo(0, 0); lastHash = h || '#board'; }
 addEventListener('hashchange', route);

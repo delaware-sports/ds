@@ -139,6 +139,10 @@ const link = k => location.origin + location.pathname + '#' + (cup(k).year && by
 
 // The invite has its own link, /invite/#name-year. It shows the invite until the admin starts the tournament (or a match starts), then the live scores.
 const isOn = k => !!cup(k).on || started(k);
+// Teams stay between the admin and captains until the admin finalizes them; everyone else sees only the list of players.
+const isFinal = k => !!cup(k).final, teamsShown = k => isFinal(k) || isOn(k);
+const teamNames = k => ['a', 'b'].map(t => ((doc('c/' + k + '/teams/' + t) || {}).players || []).slice(0, rulesOf(k).f.n).map(p => p.trim()).filter(Boolean));
+const listOfPlayers = k => { const p = poolOf(k); return p.length ? p : [...new Set(teamNames(k).flat())].sort((x, y) => x.localeCompare(y)); };
 const inviting = k => !!cups()[k] && !isOn(k) && !(cup(k).start && ends(cup(k)) < Date.now());
 const inviteLink = k => link(k).replace(/(index\.html)?#/, 'invite/#');
 
@@ -317,10 +321,13 @@ const V = {
   },
   teams() {
     if (R.ev) return EV.teams();
-    return `<div class="wrap">${poolList()}<div><h2>Teams</h2><p class="dim">${R.f.n} players a side.${canWrite ? ' Names save when you leave the box and update everywhere.' : ''}${canWrite && !admin() ? ' You can change your own team.' : ''}</p></div>${admin() && canWrite ? `<div class="row"><button class="btn" id="cl" data-act="links" data-id="${id()}">Captain code</button><button class="btn" id="cc" data-act="editcup" data-id="${id()}">Change captains</button></div>` : ''}<div class="two">${['a', 'b'].map(t => `<section class="team ${t}"><label>Team<input id="tn-${t}" data-team="${t}" maxlength="24" autocomplete="off" placeholder="Team ${COLOR[t]}" value="${esc(team(t).name || '')}"${mine2(t) ? off() : ' disabled'}></label>${R.N.map(i => `<label><span>Player ${i + 1}${badge(t, i) ? `<small>${badge(t, i)}</small>` : ''}</span><input id="p-${t}${i}" data-team="${t}" data-i="${i}" maxlength="24" autocomplete="off" list="pool" placeholder="${COLOR[t]} ${i + 1}" value="${esc((team(t).players || [])[i] || '')}"${mine2(t) ? off() : ' disabled'}></label>`).join('')}</section>`).join('')}</div></div>`;
+    if (!canWrite && ready() && !teamsShown(id())) { const p = listOfPlayers(id()); return `<div class="wrap"><div><h2>Players</h2><p>${p.length ? p.length + ' confirmed. ' : ''}The teams are not final yet.</p></div>${roster(p)}</div>`; }
+    const fin = isFinal(id());
+    return `<div class="wrap">${poolList()}<div><h2>Teams</h2><p class="dim">${R.f.n} players a side.${canWrite ? ' Names save when you leave the box and update everywhere.' : ''}${canWrite && !admin() ? ' You can change your own team.' : ''}</p></div>${canWrite && !started(id()) || canWrite && fin ? `<p class="sum">${fin ? '<b>The teams are final.</b> Players are locked' + (admin() ? '.' : ' until the admin unfinalizes them.') + ' Team names can still change.' : '<b>The teams are not final.</b> ' + (isOn(id()) ? '' : 'Others see only the player names' + (admin() ? '.' : ' until the admin finalizes them.'))}</p>` : ''}${admin() && canWrite ? `<div class="row">${fin || !started(id()) ? `<button class="btn main" id="fz" data-act="finalize" data-id="${id()}">${fin ? 'Unfinalize teams' : 'Finalize teams'}</button>` : ''}<button class="btn" id="cl" data-act="links" data-id="${id()}">Captain code</button><button class="btn" id="cc" data-act="editcup" data-id="${id()}">Change captains</button></div>` : ''}<div class="two">${['a', 'b'].map(t => `<section class="team ${t}"><label>Team<input id="tn-${t}" data-team="${t}" maxlength="24" autocomplete="off" placeholder="Team ${COLOR[t]}" value="${esc(team(t).name || '')}"${mine2(t) ? off() : ' disabled'}></label>${R.N.map(i => `<label><span>Player ${i + 1}${badge(t, i) ? `<small>${badge(t, i)}</small>` : ''}</span><input id="p-${t}${i}" data-team="${t}" data-i="${i}" maxlength="24" autocomplete="off" list="pool" placeholder="${COLOR[t]} ${i + 1}" value="${esc((team(t).players || [])[i] || '')}"${mine2(t) && !fin ? off() : ' disabled'}></label>`).join('')}</section>`).join('')}</div></div>`;
   },
   players(D) {
     if (R.ev) return EV.players(D);
+    if (!canWrite && ready() && !teamsShown(id())) return '<div class="wrap"><h2>MVP race</h2><p>This fills in once the teams are final and the matches begin.</p></div>';
     const rows = R.players(D), top = rows[0];
     return `<div class="wrap" style="gap:22px"><div><h2>${top.w ? `${esc(pname(top.t, top.i))} leads the MVP race` : 'MVP race'}</h2><p class="dim">Cup points from matches each player won. Doubles partners both get the full value.</p></div><table><thead><tr><th>Player</th><th>Won–lost</th><th>Cup points</th><th>Score +/−</th></tr></thead><tbody>${rows.map(p => `<tr><td class="${p.t}t">${esc(pname(p.t, p.i))}</td><td>${p.w}–${p.l}</td><td><b>${p.cup}</b></td><td>${p.diff > 0 ? '+' : p.diff < 0 ? '−' : ''}${Math.abs(p.diff)}</td></tr>`).join('')}</tbody></table></div>`;
   },
@@ -347,6 +354,7 @@ function cupCard(k, c, live, edit) {
   const b = (act, text, x = '') => `<button class="btn" id="${act}-${k}" data-act="${act}" data-id="${k}"${x}>${text}</button>`, sure = (a, t, u) => armed === a + k ? u : t;
   return `<article class="m ${k === live ? 'live' : ''}"><div class="top"><b>${k === live ? 'Live tournament' : s.champ ? 'Finished' : isOn(k) ? 'Under way' : 'Upcoming'}</b><span>${X.ev ? '' : pl(X.last, 'round') + ', '}${pl(X.MATCHES.length, 'match')}</span></div><h3>${esc(label(c))}</h3><p>${kindOf(X.f)}</p><p>${c.start ? esc(day(c.start) + ', ' + clock(c.start)) : 'No date yet'}${c.place ? '<br>' + esc(c.place) : ''}</p>${started(k) ? `<p><b>${s.champ ? esc(nm(s.champ)) + ' won ' : ''}${X.ev ? s.champ ? '' : s.played + ' of ' + X.MATCHES.length + ' played' : s.champ === 'b' ? s.b + '–' + s.a : s.a + '–' + s.b}</b></p>` : ''}
   ${!edit || started(k) || s.champ ? '' : cup(k).on ? `<p><b>Started.</b> The invite link opens the live scores.</p><button class="btn go" id="stop-${k}" data-act="start0" data-id="${k}">Undo start</button>` : `<button class="btn main go" id="start-${k}" data-act="start0" data-id="${k}">${sure('start', 'Start tournament', 'Tap again to start')}</button>`}
+  ${!edit || X.ev || s.champ ? '' : isFinal(k) ? `<p><b>Teams are final.</b> Everyone can see them.</p><button class="btn go" id="unfin-${k}" data-act="finalize" data-id="${k}">Unfinalize teams</button>` : started(k) ? '' : `<p>Teams are not final. ${isOn(k) ? '' : 'Others see only the player names.'}</p><button class="btn go" id="fin-${k}" data-act="finalize" data-id="${k}">Finalize teams</button>`}
   <div class="acts"><a class="btn" href="#cup-${k}">Open</a>${edit ? `<button class="btn main" id="ed-${k}" data-act="editcup" data-id="${k}">Edit</button>${c.start ? b('banner', 'Banner') : ''}${started(k) ? '' : b('names', 'Players')}${inviting(k) ? b('copyinvite', 'Copy invite link') : ''}${b('links', codeWord(k))}${k === live ? '' : b('golive', 'Make live')}${started(k) ? b('wipe', sure('wipe', 'Clear scores', 'Tap again to clear')) : ''}${b('drop', sure('drop', 'Delete', 'Tap again to delete'))}` : ''}</div></article>`;
 }
 
@@ -356,7 +364,7 @@ let boss = false;                                              // showing the ad
 const SIGNIN = () => { const ad = boss || location.hash === '#signin-admin' || !(id() in cups()); return `<div class="sheet" role="dialog" aria-label="Sign in"><form id="login">${ad
   ? `<div><h2>Admin sign in</h2><p class="dim">Creates and changes tournaments.</p></div><label class="pw"><b>Password</b><input id="pw" type="password" autocomplete="current-password" maxlength="72" required></label>`
   : R.ev ? `<div><h2>Scorer sign in</h2><p>${esc(label(cup()))}. Scorers enter the 4-digit code from the admin. Everyone else can watch without signing in.</p></div><label class="pw code"><b>Scorer code</b><input id="code" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required></label>`
-  : `<div><h2>Captain sign in</h2><p>${esc(label(cup()))}. Captains and vice captains choose their team and enter the 4-digit captain code. Everyone else can watch without signing in.</p></div><fieldset class="whos"><legend>Your team</legend>${['a', 'b'].map(t => { const x = capsOf(id(), t); return `<label class="${t}"><input type="radio" name="team" id="r-${t}" value="${t}" required><span>${esc(x.team)}<small>${esc(x.c)} or ${esc(x.v)}</small></span></label>`; }).join('')}</fieldset><label class="pw code"><b>Captain code</b><input id="code" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required></label>`}
+  : `<div><h2>Captain sign in</h2><p>${esc(label(cup()))}. Captains and vice captains choose their team and enter the 4-digit captain code. Everyone else can watch without signing in.</p></div><fieldset class="whos"><legend>Your team</legend>${['a', 'b'].map(t => { const x = capsOf(id(), t); return `<label class="${t}"><input type="radio" name="team" id="r-${t}" value="${t}" required><span>${esc(x.team)}${teamsShown(id()) ? `<small>${esc(x.c)} or ${esc(x.v)}</small>` : ''}</span></label>`; }).join('')}</fieldset><label class="pw code"><b>Captain code</b><input id="code" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required></label>`}
   <div class="row"><button class="btn main" id="enter">Sign in</button><button type="button" class="btn" id="back" data-go="back">Cancel</button>${ad ? '' : '<button type="button" class="btn" id="boss" data-act="boss">I am the admin</button>'}</div></form></div>`; };
 
 /* ---------- the captain code: one per tournament for both teams, seen by the admin only ---------- */
@@ -405,16 +413,16 @@ function splitTeams(list, n, T, fresh, before) {
 }
 const handPicked = k => { const x = (SB.intro || {})[k]; return !!x && Date.now() < x.until; };      // its captains choose the teams, so nothing is divided by itself
 function dividePool(fresh) {       // fills the boxes in place, so a tap on Save is never lost
-  if (F.lock || Rules.isEvent(F.f)) return; const list = readNames(F.pool); if (!list.length) return;
+  if (F.lock || F.final || Rules.isEvent(F.f)) return; const list = readNames(F.pool); if (!list.length) return;
   splitTeams(list, F.f.n, F.t, fresh, F.listed || []); F.listed = list;
   for (const t of ['a', 'b']) for (let i = 0; i < 10; i++) { const p = F.t[t].players[i], box = $('t-' + t + i); if (box) box.value = p; for (const o of document.querySelectorAll(`[data-o="${t}${i}"]`)) o.textContent = p || COLOR[t] + ' ' + (i + 1); }
   if ($('fpool')) $('fpool').outerHTML = formPool();
 }
-const POOLBOX = () => `<div><h3>Players</h3><p class="dim">Add everyone first, one name per line, or paste the list from WhatsApp. Numbers in front are removed.${handPicked(F.id) ? ' The captains pick the teams for this one, so players are divided only if you tap Shuffle below.' : ' The players are then divided between the two teams at random, and you can change anyone.'}</p></div><label>Player names<textarea id="f-pool" rows="8" autocomplete="off" spellcheck="false">${esc(F.pool)}</textarea></label><p class="sum" id="f-pool-n">${countText(readNames(F.pool).length, 2 * F.f.n)}</p>${formPool()}`;
+const POOLBOX = () => `<div><h3>Players</h3><p class="dim">Add everyone first, one name per line, or paste the list from WhatsApp. Numbers in front are removed.${handPicked(F.id) ? ' The captains pick the teams for this one, so players are divided only if you tap Shuffle below.' : ' The players are then divided between the two teams at random, and you can change anyone.'}</p></div><label>Player names<textarea id="f-pool" rows="8" autocomplete="off" spellcheck="false"${F.final ? ' disabled' : ''}>${esc(F.pool)}</textarea></label><p class="sum" id="f-pool-n">${countText(readNames(F.pool).length, 2 * F.f.n)}</p>${formPool()}`;
 function NAMES() {
   const X = rulesOf(P.id), max = X.ev ? X.people : 2 * X.f.n, two = X.ev && X.f.mode === 'd';
   return `<div class="sheet" role="dialog" aria-label="Players"><form id="setnames" class="form"><div><h2>Players</h2><p>${esc(label(cup(P.id)))}. One name per line, or paste the list from WhatsApp. Numbers in front are removed.${two ? ' Every two names make a pair.' : X.ev ? ' The first name is the top seed.' : ''}</p></div>
-  <label>Player names<textarea id="nm" rows="12" autocomplete="off" spellcheck="false">${esc(P.list)}</textarea></label><p class="sum" id="nm-n">${countText(readNames(P.list).length, max)}</p>
+  <label>Player names<textarea id="nm" rows="12" autocomplete="off" spellcheck="false"${isFinal(P.id) ? ' disabled' : ''}>${esc(P.list)}</textarea></label><p class="sum" id="nm-n">${isFinal(P.id) ? 'The teams are final. To change players, unfinalize the teams in Admin first.' : countText(readNames(P.list).length, max)}</p>
   ${X.ev ? '' : `<div class="grid">${['a', 'b'].map(t => `<label>Team ${COLOR[t]} name<input id="nm-${t}" maxlength="24" autocomplete="off" placeholder="Team ${COLOR[t]}" value="${esc(P[t])}"></label>`).join('')}</div><p class="dim">The names show on the public page, and are suggested when the teams are filled in.${handPicked(P.id) ? ' The captains pick the teams for this one.' : ' New players are put in a team at random, and you or the captains can move anyone later.'} Team names can be changed any time, tournament day included.</p>`}
   <div class="row"><button class="btn main" id="savenames">Save</button><button type="button" class="btn" id="back" data-go="back">Cancel</button></div></form></div>`;
 }
@@ -424,7 +432,7 @@ function saveNames() {
   if (X.ev) { if (list.length > max) return toast(countText(list.length, max)); save('c/' + k + '/teams/a', { ...(doc('c/' + k + '/teams/a') || {}), name: '', players: Array.from({ length: max }, (_, i) => list[i] || '') }); }
   else {
     if (list.length > 40) return toast('The list can hold 40 names.');
-    const changed = JSON.stringify(list) !== JSON.stringify(cup(k).pool || []), T = {}; const before = cup(k).pool || []; save('cups/' + k, { ...cup(k), pool: list });
+    const changed = !isFinal(k) && JSON.stringify(list) !== JSON.stringify(cup(k).pool || []), T = {}; const before = cup(k).pool || []; if (changed) save('cups/' + k, { ...cup(k), pool: list });
     for (const t of ['a', 'b']) { const x = doc('c/' + k + '/teams/' + t) || {}; T[t] = { ...x, name: $('nm-' + t).value.trim(), players: x.players || [] }; }
     const was = JSON.stringify([doc('c/' + k + '/teams/a'), doc('c/' + k + '/teams/b')]);
     if (changed && list.length && !handPicked(k)) { splitTeams(list, X.f.n, T, false, before); divided = true; }
@@ -440,7 +448,7 @@ const upTo = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i), yesno
 const TEAMS = () => ['a', 'b'].map(t => {
   const x = F.t[t], nm = i => x.players[i].trim() || COLOR[t] + ' ' + (i + 1), opts = upTo(0, F.f.n - 1);
   const pick = (k, text) => `<label>${text}<select id="f-${k}${t}" data-f="${k}" data-t="${t}">${opts.map(i => `<option value="${i}" data-o="${t}${i}"${x[k] === i ? ' selected' : ''}>${esc(nm(i))}</option>`).join('')}</select></label>`;
-  return `<section class="tset"><h3 class="${t}t">Team ${COLOR[t]}</h3><label>Team name<input id="t-${t}" data-f="tname" data-t="${t}" maxlength="24" autocomplete="off" placeholder="Team ${COLOR[t]}" value="${esc(x.name)}"></label><div class="grid">${opts.map(i => `<label>Player ${i + 1}<input id="t-${t}${i}" data-f="player" data-t="${t}" data-i="${i}" maxlength="24" autocomplete="off" list="fpool" placeholder="${COLOR[t]} ${i + 1}" value="${esc(x.players[i])}"></label>`).join('')}</div><div class="grid">${pick('cap', 'Captain')}${pick('vice', 'Vice captain')}</div></section>`;
+  return `<section class="tset"><h3 class="${t}t">Team ${COLOR[t]}</h3><label>Team name<input id="t-${t}" data-f="tname" data-t="${t}" maxlength="24" autocomplete="off" placeholder="Team ${COLOR[t]}" value="${esc(x.name)}"></label><div class="grid">${opts.map(i => `<label>Player ${i + 1}<input id="t-${t}${i}" data-f="player" data-t="${t}" data-i="${i}" maxlength="24" autocomplete="off" list="fpool"${F.final ? ' disabled' : ''} placeholder="${COLOR[t]} ${i + 1}" value="${esc(x.players[i])}"></label>`).join('')}</div><div class="grid">${pick('cap', 'Captain')}${pick('vice', 'Vice captain')}</div></section>`;
 }).join('');
 const teamsOf = k => { const o = {}; for (const t of ['a', 'b']) { const x = (k && doc('c/' + k + '/teams/' + t)) || {}, [cap, vice] = leads(x); o[t] = { name: x.name || '', players: upTo(0, 9).map(i => (x.players || [])[i] || ''), cap, vice }; } return o; };
 const entryOf = k => { const p = k && Rules.isEvent(cup(k).format) ? (doc('c/' + k + '/teams/a') || {}).players || [] : []; return upTo(0, 63).map(i => p[i] || ''); };
@@ -465,7 +473,7 @@ function FORM() {
   <div class="grid">${inp('date', 'Date', 'date')}${inp('time', 'Start time', 'time')}<label>Lasts about${sel('hours', F.hours, upTo(1, 12).map(n => [n, pl(n, 'hour')]))}</label>${inp('place', 'Venue', 'text', 'maxlength="80"')}</div>
   ${inp('note', 'Message to players (optional)', 'text', 'maxlength="120" placeholder="Such as what to bring"')}
   <p class="dim">The invite and link are public, so think twice before entering a full home address.</p>
-  ${ev ? ENTRY() : `${POOLBOX()}<div><h3>Teams</h3><p class="dim">The captain and vice captain can change their players and keep score, before and during the tournament. If you do not choose, the first two players are used.</p></div>${F.lock ? '' : '<div class="row"><button class="btn" id="shuf" data-act="split">Shuffle the teams</button></div>'}${TEAMS()}`}${F.id ? '' : `<label>${ev ? 'Scorer' : 'Captain'} code (4 digits)<input id="t-code" data-f="code" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(F.code)}"></label><p class="dim">${ev ? 'Whoever keeps score signs in with this code.' : 'The captains and vice captains of both teams sign in with this one code.'} It starts as last time’s code if there was one. It never shows on the banner or public page.</p>`}
+  ${ev ? ENTRY() : `${POOLBOX()}<div><h3>Teams</h3><p class="dim">The captain and vice captain can change their players and keep score, before and during the tournament. If you do not choose, the first two players are used.</p></div>${F.final ? '<p class="sum"><b>The teams are final.</b> To change players, unfinalize the teams in Admin first.</p>' : F.lock ? '' : '<div class="row"><button class="btn" id="shuf" data-act="split">Shuffle the teams</button></div>'}${TEAMS()}`}${F.id ? '' : `<label>${ev ? 'Scorer' : 'Captain'} code (4 digits)<input id="t-code" data-f="code" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(F.code)}"></label><p class="dim">${ev ? 'Whoever keeps score signs in with this code.' : 'The captains and vice captains of both teams sign in with this one code.'} It starts as last time’s code if there was one. It never shows on the banner or public page.</p>`}
   <h3>Format</h3>${F.lock ? '<p><b>Scores have been entered, so the format is locked.</b> Clear the scores in Admin to change it.</p>' : ''}
   ${ev ? EVSET(f, dis) : `<div class="rset"><div class="dim"><span></span><span>Singles</span><span>Doubles</span><span>Points each</span><span></span></div>${f.rounds.map((r, i) => `<div><b>${f.final && i === f.rounds.length - 1 ? 'Final' : 'R' + (i + 1)}</b>${['s', 'd', 'p'].map(k => sel(k + i, r[k], k === 'p' ? upTo(1, 20) : upTo(0, 6), ` data-r="${i}" data-k="${k}" aria-label="Round ${i + 1} ${{ s: 'singles', d: 'doubles', p: 'points' }[k]}"${dis}`)).join('')}<button class="btn" id="rm${i}" data-act="rmround" data-i="${i}" aria-label="Remove round ${i + 1}"${f.rounds.length < 2 ? ' disabled' : dis}>×</button></div>`).join('')}</div>
   <div class="row"><button class="btn" id="addr" data-act="addround"${f.rounds.length > 7 ? ' disabled' : dis}>Add a round</button><button class="btn" id="std" data-act="standard"${dis}>Standard format</button></div>
@@ -548,12 +556,11 @@ function paint(id, html) {
 function introOf() {
   const all = SB.intro || {}, h = location.hash.slice(1).replace(/^invite-?/, ''), k = ready() ? id() : Object.keys(all).find(k => !h || h === 'board' || h === all[k].link || h === 'cup-' + k), x = all[k];
   if (!x || Date.now() >= x.until || (ready() && (!cups()[k] || isOn(k)))) return null;
-  const named = t => ((doc('c/' + k + '/teams/' + t) || {}).players || []).slice(0, R.f.n).filter(p => p && p.trim().length > 1).length === R.f.n;
-  return named('a') && named('b') ? null : { ...x, players: ready() ? poolOf(k) : x.players };
+  return ready() && isFinal(k) ? null : { ...x, players: ready() ? listOfPlayers(k) : x.players };
 }
 const roster = (p, caps = []) => `<ol class="roster" style="grid-template-rows:repeat(${Math.ceil(p.length / 2)},auto)">${p.map(x => `<li><span>${esc(x)}</span>${caps.includes(x) ? '<b>Captain</b>' : ''}</li>`).join('')}</ol>`;
-// Any upcoming team cup shows its list of players until the teams are filled in.
-const lineupSoon = () => { const p = cup().pool || [], n = ['a', 'b'].flatMap(t => (team(t).players || []).slice(0, R.f.n)).filter(Boolean).length; return p.length && !started(id()) && n < Math.min(p.length, 2 * R.f.n) ? `<section><h2>Players</h2><p>${p.length} confirmed. The teams are not picked yet.</p>${roster(p)}</section>` : ''; };
+// Any upcoming team cup shows its list of players until the teams are final.
+const lineupSoon = () => { const p = teamsShown(id()) || R.ev ? [] : listOfPlayers(id()); return p.length ? `<section><h2>Players</h2><p>${p.length} confirmed. The teams are not final yet.</p>${roster(p)}</section>` : ''; };
 const SIDES = (caps = []) => `<section><h2>The teams</h2><div class="sides">${['a', 'b'].map(t => `<div class="${t}"><h3>${esc(tname(t))}</h3><ol>${R.N.map(i => `<li>${esc(pname(t, i))}${(caps.length ? caps.includes(pname(t, i)) : leads(team(t))[0] === i) ? ' <b>Captain</b>' : ''}</li>`).join('')}</ol></div>`).join('')}</div></section>`;
 const INTRO = x => `${x.banner ? `<img class="bnr" src="${x.banner}" width="1080" height="1680" alt="${esc(x.alt)}">` : '<p class="wrap">Making the banner</p>'}<div class="wrap intro">${me || practice ? who() : ''}
   ${x.sides ? SIDES(x.captains) : `${x.pick ? `<section class="pickday"><h2>Teams are picked on ${esc(x.pick)}</h2><p>Captains <b>${x.captains.map(esc).join('</b> and <b>')}</b> will choose the two teams.</p></section>` : ''}
@@ -564,9 +571,9 @@ const INTRO = x => `${x.banner ? `<img class="bnr" src="${x.banner}" width="1080
 let inv = { key: '', url: '' };
 V.invite = () => {
   if (!ready()) return `<div class="wrap"><p>${late ? 'The invite cannot be reached yet. Still trying.' : 'Loading the invite'}</p></div>`;
-  const k = id(), c = cup(), x = (SB.intro || {})[k] || {}, full = t => (team(t).players || []).slice(0, R.f.n).filter(p => p && p.trim().length > 1).length === R.f.n, key = JSON.stringify([k, c.name, c.year, c.start, c.place, c.note, c.format]);
+  const k = id(), c = cup(), x = (SB.intro || {})[k] || {}, key = JSON.stringify([k, c.name, c.year, c.start, c.place, c.note, c.format]);
   if (!x.banner && inv.key !== key) { if (inv.url) URL.revokeObjectURL(inv.url); inv = { key, url: '' }; posterOf(k, c, 'invite', 0, KIND.invite).then(b => { if (b && inv.key === key) { inv.url = URL.createObjectURL(b); draw(); } }); }
-  const sides = !R.ev && full('a') && full('b'), people = R.ev ? R.N.map(e => entrant(e)).filter(n => !/^(Player|Pair) \d+$/.test(n)) : poolOf(k);
+  const sides = !R.ev && isFinal(k), people = R.ev ? R.N.map(e => entrant(e)).filter(n => !/^(Player|Pair) \d+$/.test(n)) : listOfPlayers(k);
   return INTRO({ banner: x.banner || inv.url, alt: x.alt || message4(c), captains: x.captains || [], pick: x.pick, players: people, sides, save: x.banner && c.start !== x.until ? '' : save8(c) });       // no second date under a ready-made banner that says another time
 };
 const message4 = c => `You’re invited: ${label(c)}. ${c.start ? day(c.start) + ', ' + clock(c.start) + '. ' : ''}${c.place || ''}`;
@@ -649,6 +656,13 @@ const ACT = {
   clear(m, d) { if (twice('clear')) { put(at('matches/' + m.id), { a: d.a, b: d.b }); go(lastTab); } },
   draw() { const D = matches(); if (R.MATCHES.some(m => R.early(m) && D[m.id] && (D[m.id].a || D[m.id].b)) && !twice('draw')) return; armed = ''; const x = R.draw(); for (const id in x) put(at('matches/' + id), x[id]); toast('The lineups are set.'); },
   ics() { const c = cup(); if (phone) return phone.calendar(label(c), c.start, ends(c), c.place || '', (c.note ? c.note + '\n' : '') + link(id())); const u = URL.createObjectURL(new Blob([ics(id(), c)], { type: 'text/calendar' })); download(u, label(c).replace(/[^\w ]+/g, '').trim().replace(/\s+/g, '-') + '.ics'); toast('Open the downloaded file to add it with its reminders.'); setTimeout(() => URL.revokeObjectURL(u), 60000); },
+  finalize(m, d, e) {
+    const k = e.id, c = { ...cup(k) }, n = rulesOf(k).f.n, all = teamNames(k).flat();
+    if (c.final) { delete c.final; save('cups/' + k, c); return toast('Teams are open again. Others see only the player names.'); }
+    if (all.length < 2 * n) return toast(`Fill in all ${2 * n} players first. ${2 * n - all.length} still missing.`);
+    const twin = all.find((p, i) => all.findIndex(q => q.toLowerCase() === p.toLowerCase()) !== i); if (twin) return toast(twin + ' is in the teams twice. Fix that first.');
+    c.final = true; save('cups/' + k, c); toast('Teams are final. Everyone can see them now.');
+  },
   start0(m, d, e) {
     const k = e.id, c = { ...cup(k) }; if (!c.on && !twice('start' + k)) return;
     if (c.on) delete c.on; else c.on = Date.now();
@@ -681,7 +695,7 @@ const ACT = {
   },
   editcup(m, d, e) {
     const c = cup(e.id), t = c.start && new Date(c.start), p = n => String(n).padStart(2, '0');
-    F = { id: e.id, name: c.name || NAME, year: c.year, date: t ? `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}` : '', time: t ? `${p(t.getHours())}:${p(t.getMinutes())}` : '', hours: c.hours || 4, place: c.place || '', note: c.note || '', f: Rules.clean(c.format), lock: started(e.id), pool: poolOf(e.id).join('\n'), t: teamsOf(e.id), e: entryOf(e.id) }; F.t0 = JSON.stringify(F.t); F.listed = c.pool || []; F.e0 = JSON.stringify(F.e); go('settings1');
+    F = { id: e.id, name: c.name || NAME, year: c.year, date: t ? `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}` : '', time: t ? `${p(t.getHours())}:${p(t.getMinutes())}` : '', hours: c.hours || 4, place: c.place || '', note: c.note || '', f: Rules.clean(c.format), lock: started(e.id), pool: poolOf(e.id).join('\n'), t: teamsOf(e.id), e: entryOf(e.id) }; F.t0 = JSON.stringify(F.t); F.listed = c.pool || []; F.final = !!c.final; F.e0 = JSON.stringify(F.e); go('settings1');
   },
   addround() { const r = F.f.rounds, l = r.at(-1); r.push({ ...l, p: Math.min(20, l.p + 1) }); draw(); },
   rmround(m, d, e) { F.f.rounds.splice(+e.i, 1); draw(); },
@@ -697,6 +711,7 @@ const ACT = {
     if (Rules.check(f).length) return;
     const c = { name, year, start, hours: +F.hours, place: F.place.trim(), note: F.note.trim(), format: f, was: shift ? old.start : (old && old.was) || 0 };
     if (old && old.on) c.on = old.on;
+    if (old && old.final && !Rules.isEvent(f) && f.n === Rules.clean(old.format).n) c.final = true;
     if (!Rules.isEvent(f)) { const p = readNames(F.pool); if (p.length > 40) return toast('The list can hold 40 names.'); if (p.length) c.pool = p; }
     $('toast').textContent = '';
     if (old && !F.lock && JSON.stringify(f) !== JSON.stringify(Rules.clean(old.format))) { let n = 0; for (const p of every()) if (p.startsWith('c/' + k + '/matches/') && (doc(p).a || doc(p).b)) { save(p, {}); n++; } if (n) toast('The format changed, so the lineups were cleared.'); }
@@ -757,6 +772,7 @@ document.addEventListener('change', ev => {
   }
   const { team: t, i } = ev.target.dataset; if (!t) return;
   const v = ev.target.value.trim(), cur = team(t), players = Array.from({ length: Math.max(R.ev ? R.people : R.f.n, (cur.players || []).length) }, (_, k) => (cur.players || [])[k] || '');
+  if (i !== undefined && !R.ev && isFinal(id())) return toast('The teams are final. The admin can unfinalize them.');
   if (i !== undefined) players[+i] = v;
   put(at('teams/' + t), { ...cur, name: i === undefined ? v : cur.name || '', players });
 });

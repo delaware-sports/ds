@@ -385,24 +385,42 @@ const countText = (n, max) => `${pl(n, 'name')}. This tournament has places for 
 const suggest = (id, p, used) => `<datalist id="${id}">${p.filter(x => !used.includes(x)).map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
 const poolList = () => suggest('pool', poolOf(id()), ['a', 'b'].flatMap(t => team(t).players || []));
 const formPool = () => suggest('fpool', readNames(F.pool), ['a', 'b'].flatMap(t => F.t[t].players));
-const POOLBOX = () => `<div><h3>Players</h3><p class="dim">Add everyone first, one name per line, or paste the list from WhatsApp. Numbers in front are removed. The teams can wait.</p></div><label>Player names<textarea id="f-pool" rows="8" autocomplete="off" spellcheck="false">${esc(F.pool)}</textarea></label><p class="sum" id="f-pool-n">${countText(readNames(F.pool).length, 2 * F.f.n)}</p>${formPool()}`;
+// Divide the listed players between two teams at random. Players already in a team stay there unless `fresh`.
+// Names taken off the list leave. A guest someone added to a team by hand stays, once there has been a list (`before`).
+function splitTeams(list, n, T, fresh, before) {
+  const names = list.slice(0, 2 * n), left = new Set(names), size = { a: 0, b: 0 };
+  for (const t of ['a', 'b']) T[t].players = Array.from({ length: 10 }, (_, i) => { const p = (T[t].players[i] || '').trim(); return !fresh && i < n && p && (left.delete(p) || (before.length && !before.includes(p) && !names.includes(p))) ? (size[t]++, p) : ''; });
+  const rest = [...left]; for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+  for (const p of rest) { if (size.a + size.b >= 2 * n) break; const t = size.a === size.b ? Math.random() < .5 ? 'a' : 'b' : size.a < size.b ? 'a' : 'b', k = size[t] < n ? t : t === 'a' ? 'b' : 'a'; T[k].players[T[k].players.indexOf('')] = p; size[k]++; }
+}
+const handPicked = k => { const x = (SB.intro || {})[k]; return !!x && Date.now() < x.until; };      // its captains choose the teams, so nothing is divided by itself
+function dividePool(fresh) {       // fills the boxes in place, so a tap on Save is never lost
+  if (F.lock || Rules.isEvent(F.f)) return; const list = readNames(F.pool); if (!list.length) return;
+  splitTeams(list, F.f.n, F.t, fresh, F.listed || []); F.listed = list;
+  for (const t of ['a', 'b']) for (let i = 0; i < 10; i++) { const p = F.t[t].players[i], box = $('t-' + t + i); if (box) box.value = p; for (const o of document.querySelectorAll(`[data-o="${t}${i}"]`)) o.textContent = p || COLOR[t] + ' ' + (i + 1); }
+  if ($('fpool')) $('fpool').outerHTML = formPool();
+}
+const POOLBOX = () => `<div><h3>Players</h3><p class="dim">Add everyone first, one name per line, or paste the list from WhatsApp. Numbers in front are removed.${handPicked(F.id) ? ' The captains pick the teams for this one, so players are divided only if you tap Shuffle below.' : ' The players are then divided between the two teams at random, and you can change anyone.'}</p></div><label>Player names<textarea id="f-pool" rows="8" autocomplete="off" spellcheck="false">${esc(F.pool)}</textarea></label><p class="sum" id="f-pool-n">${countText(readNames(F.pool).length, 2 * F.f.n)}</p>${formPool()}`;
 function NAMES() {
   const X = rulesOf(P.id), max = X.ev ? X.people : 2 * X.f.n, two = X.ev && X.f.mode === 'd';
   return `<div class="sheet" role="dialog" aria-label="Players"><form id="setnames" class="form"><div><h2>Players</h2><p>${esc(label(cup(P.id)))}. One name per line, or paste the list from WhatsApp. Numbers in front are removed.${two ? ' Every two names make a pair.' : X.ev ? ' The first name is the top seed.' : ''}</p></div>
   <label>Player names<textarea id="nm" rows="12" autocomplete="off" spellcheck="false">${esc(P.list)}</textarea></label><p class="sum" id="nm-n">${countText(readNames(P.list).length, max)}</p>
-  ${X.ev ? '' : `<div class="grid">${['a', 'b'].map(t => `<label>Team ${COLOR[t]} name<input id="nm-${t}" maxlength="24" autocomplete="off" placeholder="Team ${COLOR[t]}" value="${esc(P[t])}"></label>`).join('')}</div><p class="dim">The names show on the public page, and are suggested when the teams are filled in. Team names can be changed any time, tournament day included.</p>`}
+  ${X.ev ? '' : `<div class="grid">${['a', 'b'].map(t => `<label>Team ${COLOR[t]} name<input id="nm-${t}" maxlength="24" autocomplete="off" placeholder="Team ${COLOR[t]}" value="${esc(P[t])}"></label>`).join('')}</div><p class="dim">The names show on the public page, and are suggested when the teams are filled in.${handPicked(P.id) ? ' The captains pick the teams for this one.' : ' New players are put in a team at random, and you or the captains can move anyone later.'} Team names can be changed any time, tournament day included.</p>`}
   <div class="row"><button class="btn main" id="savenames">Save</button><button type="button" class="btn" id="back" data-go="back">Cancel</button></div></form></div>`;
 }
 function saveNames() {
-  const k = P.id, X = rulesOf(k), list = readNames($('nm').value), max = X.people;
+  const k = P.id, X = rulesOf(k), list = readNames($('nm').value), max = X.people; let divided = false;
   if (started(k)) return toast('Play has started. Change names in Teams instead.');
   if (X.ev) { if (list.length > max) return toast(countText(list.length, max)); save('c/' + k + '/teams/a', { ...(doc('c/' + k + '/teams/a') || {}), name: '', players: Array.from({ length: max }, (_, i) => list[i] || '') }); }
   else {
     if (list.length > 40) return toast('The list can hold 40 names.');
-    save('cups/' + k, { ...cup(k), pool: list });
-    for (const t of ['a', 'b']) { const v = $('nm-' + t).value.trim(), x = doc('c/' + k + '/teams/' + t) || {}; if (v !== (x.name || '')) save('c/' + k + '/teams/' + t, { ...x, name: v }); }
+    const changed = JSON.stringify(list) !== JSON.stringify(cup(k).pool || []), T = {}; const before = cup(k).pool || []; save('cups/' + k, { ...cup(k), pool: list });
+    for (const t of ['a', 'b']) { const x = doc('c/' + k + '/teams/' + t) || {}; T[t] = { ...x, name: $('nm-' + t).value.trim(), players: x.players || [] }; }
+    const was = JSON.stringify([doc('c/' + k + '/teams/a'), doc('c/' + k + '/teams/b')]);
+    if (changed && list.length && !handPicked(k)) { splitTeams(list, X.f.n, T, false, before); divided = true; }
+    if (JSON.stringify([T.a, T.b]) !== was) for (const t of ['a', 'b']) save('c/' + k + '/teams/' + t, T[t]);
   }
-  P = null; if (document.activeElement) document.activeElement.blur(); toast('Saved.'); go('admin');
+  P = null; if (document.activeElement) document.activeElement.blur(); toast(divided ? 'Saved, and the players are divided between the teams. Change anyone in Edit or Teams.' : 'Saved.'); go('admin');
 }
 
 /* ---------- the tournament form: F holds what is typed until Save ---------- */
@@ -437,7 +455,7 @@ function FORM() {
   <div class="grid">${inp('date', 'Date', 'date')}${inp('time', 'Start time', 'time')}<label>Lasts about${sel('hours', F.hours, upTo(1, 12).map(n => [n, pl(n, 'hour')]))}</label>${inp('place', 'Venue', 'text', 'maxlength="80"')}</div>
   ${inp('note', 'Message to players (optional)', 'text', 'maxlength="120" placeholder="Such as what to bring"')}
   <p class="dim">The invite and link are public, so think twice before entering a full home address.</p>
-  ${ev ? ENTRY() : `${POOLBOX()}<div><h3>Teams</h3><p class="dim">You can leave the players empty until the teams are picked. The captain and vice captain can change their players and keep score, before and during the tournament. If you do not choose, the first two players are used.</p></div>${TEAMS()}`}${F.id ? '' : `<label>${ev ? 'Scorer' : 'Captain'} code (4 digits)<input id="t-code" data-f="code" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(F.code)}"></label><p class="dim">${ev ? 'Whoever keeps score signs in with this code.' : 'The captains and vice captains of both teams sign in with this one code.'} It starts as last time’s code if there was one. It never shows on the banner or public page.</p>`}
+  ${ev ? ENTRY() : `${POOLBOX()}<div><h3>Teams</h3><p class="dim">The captain and vice captain can change their players and keep score, before and during the tournament. If you do not choose, the first two players are used.</p></div>${F.lock ? '' : '<div class="row"><button class="btn" id="shuf" data-act="split">Shuffle the teams</button></div>'}${TEAMS()}`}${F.id ? '' : `<label>${ev ? 'Scorer' : 'Captain'} code (4 digits)<input id="t-code" data-f="code" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(F.code)}"></label><p class="dim">${ev ? 'Whoever keeps score signs in with this code.' : 'The captains and vice captains of both teams sign in with this one code.'} It starts as last time’s code if there was one. It never shows on the banner or public page.</p>`}
   <h3>Format</h3>${F.lock ? '<p><b>Scores have been entered, so the format is locked.</b> Clear the scores in Admin to change it.</p>' : ''}
   ${ev ? EVSET(f, dis) : `<div class="rset"><div class="dim"><span></span><span>Singles</span><span>Doubles</span><span>Points each</span><span></span></div>${f.rounds.map((r, i) => `<div><b>${f.final && i === f.rounds.length - 1 ? 'Final' : 'R' + (i + 1)}</b>${['s', 'd', 'p'].map(k => sel(k + i, r[k], k === 'p' ? upTo(1, 20) : upTo(0, 6), ` data-r="${i}" data-k="${k}" aria-label="Round ${i + 1} ${{ s: 'singles', d: 'doubles', p: 'points' }[k]}"${dis}`)).join('')}<button class="btn" id="rm${i}" data-act="rmround" data-i="${i}" aria-label="Remove round ${i + 1}"${f.rounds.length < 2 ? ' disabled' : dis}>×</button></div>`).join('')}</div>
   <div class="row"><button class="btn" id="addr" data-act="addround"${f.rounds.length > 7 ? ' disabled' : dis}>Add a round</button><button class="btn" id="std" data-act="standard"${dis}>Standard format</button></div>
@@ -525,7 +543,7 @@ function introOf() {
 }
 const roster = (p, caps = []) => `<ol class="roster" style="grid-template-rows:repeat(${Math.ceil(p.length / 2)},auto)">${p.map(x => `<li><span>${esc(x)}</span>${caps.includes(x) ? '<b>Captain</b>' : ''}</li>`).join('')}</ol>`;
 // Any upcoming team cup shows its list of players until the teams are filled in.
-const lineupSoon = () => { const p = cup().pool || [], full = t => (team(t).players || []).slice(0, R.f.n).filter(x => x && x.trim().length > 1).length === R.f.n; return p.length && !started(id()) && !(full('a') && full('b')) ? `<section><h2>Players</h2><p>${p.length} confirmed. The teams are not picked yet.</p>${roster(p)}</section>` : ''; };
+const lineupSoon = () => { const p = cup().pool || [], n = ['a', 'b'].flatMap(t => (team(t).players || []).slice(0, R.f.n)).filter(Boolean).length; return p.length && !started(id()) && n < Math.min(p.length, 2 * R.f.n) ? `<section><h2>Players</h2><p>${p.length} confirmed. The teams are not picked yet.</p>${roster(p)}</section>` : ''; };
 const INTRO = x => `<img class="bnr" src="${x.banner}" width="1080" height="1680" alt="${esc(x.alt)}"><div class="wrap intro">${me || practice ? who() : ''}
   <section class="pickday"><h2>Teams are picked on ${esc(x.pick)}</h2><p>Captains <b>${x.captains.map(esc).join('</b> and <b>')}</b> will choose the two teams.</p></section>
   <section><h2>Players</h2><p>${x.players.length} confirmed.</p>${roster(x.players, x.captains)}</section>
@@ -608,6 +626,7 @@ const ACT = {
   clear(m, d) { if (twice('clear')) { put(at('matches/' + m.id), { a: d.a, b: d.b }); go(lastTab); } },
   draw() { const D = matches(); if (R.MATCHES.some(m => R.early(m) && D[m.id] && (D[m.id].a || D[m.id].b)) && !twice('draw')) return; armed = ''; const x = R.draw(); for (const id in x) put(at('matches/' + id), x[id]); toast('The lineups are set.'); },
   ics() { const c = cup(); if (phone) return phone.calendar(label(c), c.start, ends(c), c.place || '', (c.note ? c.note + '\n' : '') + link(id())); const u = URL.createObjectURL(new Blob([ics(id(), c)], { type: 'text/calendar' })); download(u, label(c).replace(/[^\w ]+/g, '').trim().replace(/\s+/g, '-') + '.ics'); toast('Open the downloaded file to add it with its reminders.'); setTimeout(() => URL.revokeObjectURL(u), 60000); },
+  split() { if (!readNames(F.pool).length) return toast('Add the players first.'); dividePool(true); toast('Teams shuffled. Change anyone below, then save.'); },
   names(m, d, e) { const k = e.id, ev = rulesOf(k).ev, x = t => doc('c/' + k + '/teams/' + t) || {}; P = { id: k, list: (ev ? (x('a').players || []).filter(Boolean) : poolOf(k)).join('\n'), a: x('a').name || '', b: x('b').name || '' }; go('names'); },
   links(m, d, e) { L = { id: e.id, code: '' }; go('links'); loadCode(); },
   async copycode(m, d, e) { try { await copy(e.text); toast('Copied. Send it privately.'); } catch { toast('Could not copy. Use the WhatsApp button instead.'); } },
@@ -633,7 +652,7 @@ const ACT = {
   },
   editcup(m, d, e) {
     const c = cup(e.id), t = c.start && new Date(c.start), p = n => String(n).padStart(2, '0');
-    F = { id: e.id, name: c.name || NAME, year: c.year, date: t ? `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}` : '', time: t ? `${p(t.getHours())}:${p(t.getMinutes())}` : '', hours: c.hours || 4, place: c.place || '', note: c.note || '', f: Rules.clean(c.format), lock: started(e.id), pool: poolOf(e.id).join('\n'), t: teamsOf(e.id), e: entryOf(e.id) }; F.t0 = JSON.stringify(F.t); F.e0 = JSON.stringify(F.e); go('settings1');
+    F = { id: e.id, name: c.name || NAME, year: c.year, date: t ? `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}` : '', time: t ? `${p(t.getHours())}:${p(t.getMinutes())}` : '', hours: c.hours || 4, place: c.place || '', note: c.note || '', f: Rules.clean(c.format), lock: started(e.id), pool: poolOf(e.id).join('\n'), t: teamsOf(e.id), e: entryOf(e.id) }; F.t0 = JSON.stringify(F.t); F.listed = c.pool || []; F.e0 = JSON.stringify(F.e); go('settings1');
   },
   addround() { const r = F.f.rounds, l = r.at(-1); r.push({ ...l, p: Math.min(20, l.p + 1) }); draw(); },
   rmround(m, d, e) { F.f.rounds.splice(+e.i, 1); draw(); },
@@ -689,6 +708,7 @@ document.addEventListener('input', ev => { const k = ev.target.dataset.f; if (!F
   F[k] = val; if (k === 'name' || k === 'year' || k === 'date') setTimeout(() => { if (F && $('f-link')) $('f-link').textContent = formLink(); });
   if (k === 'year') F.typed = true;
   if (k === 'date' && !F.typed && !F.id && /^20\d\d-/.test(F.date)) { F.year = F.date.slice(0, 4); $('f-year').value = F.year; } });
+document.addEventListener('change', ev => { if (ev.target.id === 'f-pool' && F && !handPicked(F.id)) dividePool(false); });
 document.addEventListener('change', ev => {
   const s = ev.target, k = s.dataset.f;
   if (F && k && s.tagName === 'SELECT') {
@@ -702,7 +722,8 @@ document.addEventListener('change', ev => {
     else if (k === 'cap' || k === 'vice') { const x = F.t[s.dataset.t], other = k === 'cap' ? 'vice' : 'cap', v = +s.value; if (x[other] === v) x[other] = x[k]; x[k] = v; }
     else if (s.dataset.r) F.f.rounds[+s.dataset.r][s.dataset.k] = +s.value; else if (['pairs', 'final', 'decider', 'third'].includes(k)) F.f[k] = s.value === '1'; else if (k in F.f) F.f[k] = +s.value; else F[k] = +s.value;
     if (F.f.type === 'gko' && k === 'n') F.f.groups = Math.max(2, Math.min(F.f.groups, Math.floor(F.f.n / 3)));
-    fixLeads(); force = true; draw(); force = false; return;
+    fixLeads(); if (k === 'n' && !handPicked(F.id) && !Rules.isEvent(F.f) && readNames(F.pool).length) dividePool(false);
+    force = true; draw(); force = false; return;
   }
   const { team: t, i } = ev.target.dataset; if (!t) return;
   const v = ev.target.value.trim(), cur = team(t), players = Array.from({ length: Math.max(R.ev ? R.people : R.f.n, (cur.players || []).length) }, (_, k) => (cur.players || [])[k] || '');

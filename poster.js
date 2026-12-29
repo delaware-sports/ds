@@ -38,7 +38,7 @@ window.Poster = (() => {
     const L = W / 4, R = W * 3 / 4, cw = 490, top = 800, net = 1096;
     let y = text('When', L, top, cw, 32, { body: 1, w: 700 }); y = text(p.when, L, y + 6, cw, 62, { lines: 2, min: 34, strike: p.off });
     y = text(p.time, L, y + 4, cw, 50, { strike: p.off }); if (p.was && !p.off) text('Was ' + p.was, L, y + 6, cw, 30, { body: 1, w: 600, strike: 1 });
-    y = text('Where', R, top, cw, 32, { body: 1, w: 700 }); y = text(p.place, R, y + 6, cw, 62, { lines: 2, min: 30, strike: p.off }); text(p.note, R, y + 6, cw, 30, { body: 1, w: 600, lines: 2, min: 24 });
+    y = text('Where', R, top, cw, 32, { body: 1, w: 700 }); y = text(p.place, R, y + 6, cw, 62, { lines: 2, min: 30, strike: p.off }); text(p.note, R, y + 8, cw, 42, { body: 1, w: 700, lines: 2, min: 24 });
     x.fillStyle = '#fff'; x.fillRect(W / 2 - 3, 770, 6, net - 770);
     // numbers
     if (p.off) { box('#fff', 0, net, W, H - net); text('This tournament will not take place', W / 2, net + 140, 960, 100, { c: INK, lines: 2 }); }

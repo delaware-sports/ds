@@ -497,7 +497,7 @@ function introOf() {
 }
 const INTRO = x => `<img class="bnr" src="${x.banner}" width="1080" height="1680" alt="${esc(x.alt)}"><div class="wrap intro">${me || practice ? who() : ''}
   <section class="pickday"><h2>Teams are picked on ${esc(x.pick)}</h2><p>Captains <b>${x.captains.map(esc).join('</b> and <b>')}</b> will choose the two teams.</p></section>
-  <section><h2>Players</h2><p>${x.players.length} confirmed. <b>Invited players only.</b></p><ol class="roster">${x.players.map(p => `<li><span>${esc(p)}</span>${x.captains.includes(p) ? '<b>Captain</b>' : ''}</li>`).join('')}</ol></section>
+  <section><h2>Players</h2><p>${x.players.length} confirmed.</p><ol class="roster">${x.players.map(p => `<li><span>${esc(p)}</span>${x.captains.includes(p) ? '<b>Captain</b>' : ''}</li>`).join('')}</ol></section>
   <section><h2>Points and how to win</h2><p class="gist">${gist(R)}</p>${howPoints()}</section>
   ${me || practice || !ready() ? '' : '<p><button class="btn" id="in" data-go="signin">Captain sign in</button></p>'}</div>`;
 const TABS = [['board', 'Scores'], ['round', 'Matches'], ['teams', 'Teams'], ['players', 'MVP'], ['rules', 'Rules']];

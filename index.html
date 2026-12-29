@@ -61,6 +61,12 @@ nav a[aria-current]{border-color:var(--ball)}
 .rd.head{padding:6px 0 0;border:0;font-size:14px;color:var(--dim)}
 .how{justify-self:start;margin-top:8px}.how::after{content:"";display:inline-block;width:8px;height:8px;margin-left:10px;border:solid;border-width:0 2px 2px 0;transform:translateY(-3px) rotate(45deg)}.how[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
 .howto{background:var(--soft);border-radius:8px;padding:14px 16px;margin-top:8px}.howto ul{list-style:none;padding:0;margin:10px 0}.howto li{display:grid;grid-template-columns:76px 1fr;gap:10px;padding:5px 0}.howto small{font-size:15px;color:var(--dim)}
+nav:empty{display:none}
+.bnr{display:block;width:100%;max-width:560px;height:auto;margin:auto}.intro{max-width:592px}.intro .gist{text-align:left;margin:8px 0 0}
+.pickday{background:var(--ball);color:#17131a;border-radius:10px;padding:18px 16px;display:grid;gap:6px;font-size:18px}
+.roster{list-style:none;counter-reset:n;padding:0;margin:14px 0 0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(6,auto);grid-auto-flow:column;column-gap:18px}
+.roster li{counter-increment:n;display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;margin:0;padding:9px 0;border-bottom:1px solid var(--line);font-size:18px;font-weight:600}.roster li::before{content:counter(n);min-width:22px;color:var(--dim);font-weight:500}
+.roster b{background:var(--ink);color:var(--bg);font-size:13px;padding:1px 8px;border-radius:4px}
 .pips{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
 .pips a{height:32px;border-radius:4px;background:var(--soft);display:grid;place-items:center;font-size:14px;font-weight:600;color:var(--dim);text-decoration:none}
 .pips .a{background:var(--a);color:#fff}.pips .b{background:var(--b);color:#fff}.pips .live{outline:3px solid var(--ball);color:var(--ink)}
@@ -131,11 +137,11 @@ body:has(.ump) #toast{bottom:auto;top:58px}
 <nav id="nav" aria-label="Sections"></nav>
 <div id="over"></div>
 <div id="toast" role="status"></div>
-<script src="sports.js?v=1798398887"></script>
-<script src="rules.js?v=1798398887"></script>
-<script src="events.js?v=1798398887"></script>
-<script src="config.js?v=1798398887"></script>
-<script src="poster.js?v=1798398887"></script>
-<script src="app.js?v=1798398887"></script>
+<script src="sports.js?v=1798513148"></script>
+<script src="rules.js?v=1798513148"></script>
+<script src="events.js?v=1798513148"></script>
+<script src="config.js?v=1798513148"></script>
+<script src="poster.js?v=1798513148"></script>
+<script src="app.js?v=1798513148"></script>
 </body>
 </html>

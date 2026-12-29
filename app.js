@@ -488,6 +488,18 @@ function paint(id, html) {
   if (keep && $(keep)) $(keep).focus({ preventScroll: true });
   if (y && box.firstElementChild) box.firstElementChild.scrollTop = y;
 }
+// The page before the teams are picked (see DS.intro in config.js).
+function introOf() {
+  const all = SB.intro || {}, h = location.hash.slice(1), k = ready() ? id() : Object.keys(all).find(k => !h || h === 'board' || h === all[k].link || h === 'cup-' + k), x = all[k];
+  if (!x || Date.now() >= x.until || (ready() && !cups()[k])) return null;
+  const named = t => ((doc('c/' + k + '/teams/' + t) || {}).players || []).slice(0, R.f.n).filter(p => p && p.trim().length > 1).length === R.f.n;
+  return named('a') && named('b') ? null : x;
+}
+const INTRO = x => `<img class="bnr" src="${x.banner}" width="1080" height="1680" alt="${esc(x.alt)}"><div class="wrap intro">${me || practice ? who() : ''}
+  <section class="pickday"><h2>Teams are picked on ${esc(x.pick)}</h2><p>Captains <b>${x.captains.map(esc).join('</b> and <b>')}</b> will choose the two teams.</p></section>
+  <section><h2>Players</h2><p>${x.players.length} confirmed. <b>Invited players only.</b></p><ol class="roster">${x.players.map(p => `<li><span>${esc(p)}</span>${x.captains.includes(p) ? '<b>Captain</b>' : ''}</li>`).join('')}</ol></section>
+  <section><h2>Points and how to win</h2><p class="gist">${gist(R)}</p>${howPoints()}</section>
+  ${me || practice || !ready() ? '' : '<p><button class="btn" id="in" data-go="signin">Captain sign in</button></p>'}</div>`;
 const TABS = [['board', 'Scores'], ['round', 'Matches'], ['teams', 'Teams'], ['players', 'MVP'], ['rules', 'Rules']];
 function draw() {
   const hit = hashCup(); let [name, arg] = (location.hash.slice(1) || 'board').split('-');
@@ -498,8 +510,9 @@ function draw() {
   if (V[name] && !hit) lastTab = location.hash.slice(1) || 'board';
   const [tab, targ] = lastTab.split('-');
   const none = ready() && !liveId() && !(doc('cups/' + id()) || {}).gone && !['admin', 'cups'].includes(tab);
-  paint('view', none ? V.none() : V[tab](D, targ));
-  paint('nav', (R.ev ? EV.tabs() : TABS).map(([k, l]) => `<a href="#${k}" ${k === (tab === 'cup' ? 'board' : tab) ? 'aria-current="page"' : ''}>${l}</a>`).join(''));
+  const pre = !['admin', 'cups'].includes(tab) && introOf(), inside = !!me || practice;
+  paint('view', none ? V.none() : pre && (!inside || ['board', 'cup'].includes(tab)) ? INTRO(pre) : V[tab](D, targ));
+  paint('nav', pre && !inside ? '' : (R.ev ? EV.tabs() : TABS).map(([k, l]) => `<a href="#${k}" ${k === (tab === 'cup' ? 'board' : tab) ? 'aria-current="page"' : ''}>${l}</a>`).join(''));
   paint('over', name === 'signin' && !admin() ? SIGNIN() : name === 'settings1' && F && admin() ? FORM() : name === 'links' && L && admin() ? LINKS() : name === 'poster' && card ? POSTER() : m && ready() && canWrite ? O[name](D, m) : '');
   document.body.style.overflow = $('over').innerHTML ? 'hidden' : '';
   if (phone) { const on = !!document.querySelector('.ump'); if (on !== awake) phone.awake(awake = on); }     // keep the screen on while scoring

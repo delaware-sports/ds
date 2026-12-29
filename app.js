@@ -158,7 +158,7 @@ function message() {
 }
 async function paintCard() {
   const c = card.cup, X = Rules.make(c.format), no = ++picNo, photo = ((SB.intro || {})[card.id] || {}).art; if (pic) URL.revokeObjectURL(pic.url); pic = null; draw();
-  const blob = await window.Poster({ label: photo && card.kind === 'invite' ? '' : kindName(), title: c.name || NAME, year: c.year, off: card.kind === 'cancelled', trophies: hasTrophies(c) && card.kind !== 'cancelled',
+  const blob = await window.Poster({ label: kindName(), title: c.name || NAME, year: c.year, off: card.kind === 'cancelled', trophies: hasTrophies(c) && card.kind !== 'cancelled',
     when: c.start ? day(c.start).replace(/ (\d+)$/, '\u00a0$1') : 'Date to be announced', time: c.start ? clock(c.start) : '', was: card.was ? day(card.was) : '', place: c.place || 'Venue to be announced', note: c.note || '',
     stats: X.ev ? [[X.people, 'players'], [X.MATCHES.length, 'matches'], ...(X.f.best > 1 ? [[X.f.best, sport(X.f).part + 's at most']] : []), [X.f.to, sport(X.f).unit + 's ' + (X.f.best > 1 || sport(X.f).unit === 'point' ? 'a ' + sport(X.f).part : 'to win')]] : [[2 * X.f.n, 'players'], [X.last, X.last === 1 ? 'round' : 'rounds'], [X.MATCHES.length, 'matches'], [X.total, 'points']], art: photo || sport(X.f).art, word: photo ? ' ' : sport(X.f).word, rule: X.ev ? formatLine(X) : ([Sports.S.tt, Sports.S.other].includes(sport(X.f)) ? '' : sport(X.f).name + '. ') + gist(X), link: link(card.id).replace(/^https?:\/\//, '') });
   if (no !== picNo || !blob) return;

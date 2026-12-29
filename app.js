@@ -143,7 +143,7 @@ const isOn = k => !!cup(k).on || started(k);
 const isFinal = k => !!cup(k).final, teamsShown = k => isFinal(k) || isOn(k);
 const teamNames = k => ['a', 'b'].map(t => ((doc('c/' + k + '/teams/' + t) || {}).players || []).slice(0, rulesOf(k).f.n).map(p => p.trim()).filter(Boolean));
 const listOfPlayers = k => { const p = poolOf(k); return p.length ? p : [...new Set(teamNames(k).flat())].sort((x, y) => x.localeCompare(y)); };
-const inviting = k => !!cups()[k] && !isOn(k) && !(cup(k).start && ends(cup(k)) < Date.now());
+const inviting = k => !!cups()[k] && !isOn(k);
 const inviteLink = k => link(k).replace(/(index\.html)?#/, 'invite/#');
 
 /* ---------- invites, reminders and calendar ---------- */
@@ -353,7 +353,7 @@ function cupCard(k, c, live, edit) {
   const X = rulesOf(k), D = matches(k, X), s = X.standing(D), nm = t => X.ev ? entrant(s.top[0], k, X) : (doc('c/' + k + '/teams/' + t) || {}).name || 'Team ' + COLOR[t];
   const b = (act, text, x = '') => `<button class="btn" id="${act}-${k}" data-act="${act}" data-id="${k}"${x}>${text}</button>`, sure = (a, t, u) => armed === a + k ? u : t;
   return `<article class="m ${k === live ? 'live' : ''}"><div class="top"><b>${k === live ? 'Live tournament' : s.champ ? 'Finished' : isOn(k) ? 'Under way' : 'Upcoming'}</b><span>${X.ev ? '' : pl(X.last, 'round') + ', '}${pl(X.MATCHES.length, 'match')}</span></div><h3>${esc(label(c))}</h3><p>${kindOf(X.f)}</p><p>${c.start ? esc(day(c.start) + ', ' + clock(c.start)) : 'No date yet'}${c.place ? '<br>' + esc(c.place) : ''}</p>${started(k) ? `<p><b>${s.champ ? esc(nm(s.champ)) + ' won ' : ''}${X.ev ? s.champ ? '' : s.played + ' of ' + X.MATCHES.length + ' played' : s.champ === 'b' ? s.b + '–' + s.a : s.a + '–' + s.b}</b></p>` : ''}
-  ${!edit || started(k) || s.champ ? '' : cup(k).on ? `<p><b>Started.</b> The invite link opens the live scores.</p><button class="btn go" id="stop-${k}" data-act="start0" data-id="${k}">Undo start</button>` : `<button class="btn main go" id="start-${k}" data-act="start0" data-id="${k}">${sure('start', 'Start tournament', 'Tap again to start')}</button>`}
+  ${!edit || started(k) || s.champ ? '' : cup(k).on ? `<p><b>Started.</b> Everyone sees the live scores.</p><button class="btn go" id="stop-${k}" data-act="start0" data-id="${k}">Undo start</button>` : `<button class="btn main go" id="start-${k}" data-act="start0" data-id="${k}">${sure('start', 'Start tournament', 'Tap again to start')}</button>`}
   ${!edit || X.ev || s.champ ? '' : isFinal(k) ? `<p><b>Teams are final.</b> Everyone can see them.</p><button class="btn go" id="unfin-${k}" data-act="finalize" data-id="${k}">Unfinalize teams</button>` : started(k) ? '' : `<p>Teams are not final. ${isOn(k) ? '' : 'Others see only the player names.'}</p><button class="btn go" id="fin-${k}" data-act="finalize" data-id="${k}">Finalize teams</button>`}
   <div class="acts"><a class="btn" href="#cup-${k}">Open</a>${edit ? `<button class="btn main" id="ed-${k}" data-act="editcup" data-id="${k}">Edit</button>${c.start ? b('banner', 'Banner') : ''}${started(k) ? '' : b('names', 'Players')}${inviting(k) ? b('copyinvite', 'Copy invite link') : ''}${b('links', codeWord(k))}${k === live ? '' : b('golive', 'Make live')}${started(k) ? b('wipe', sure('wipe', 'Clear scores', 'Tap again to clear')) : ''}${b('drop', sure('drop', 'Delete', 'Tap again to delete'))}` : ''}</div></article>`;
 }
@@ -411,7 +411,7 @@ function splitTeams(list, n, T, fresh, before) {
   const rest = [...left]; for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
   for (const p of rest) { if (size.a + size.b >= 2 * n) break; const t = size.a === size.b ? Math.random() < .5 ? 'a' : 'b' : size.a < size.b ? 'a' : 'b', k = size[t] < n ? t : t === 'a' ? 'b' : 'a'; T[k].players[T[k].players.indexOf('')] = p; size[k]++; }
 }
-const handPicked = k => { const x = (SB.intro || {})[k]; return !!x && Date.now() < x.until; };      // its captains choose the teams, so nothing is divided by itself
+const handPicked = k => { const x = (SB.intro || {})[k]; return !!x && !isOn(k); };      // its captains choose the teams, so nothing is divided by itself
 function dividePool(fresh) {       // fills the boxes in place, so a tap on Save is never lost
   if (F.lock || F.final || Rules.isEvent(F.f)) return; const list = readNames(F.pool); if (!list.length) return;
   splitTeams(list, F.f.n, F.t, fresh, F.listed || []); F.listed = list;
@@ -552,29 +552,26 @@ function paint(id, html) {
   if (keep && $(keep)) $(keep).focus({ preventScroll: true });
   if (y && box.firstElementChild) box.firstElementChild.scrollTop = y;
 }
-// The page before the teams are picked (see DS.intro in config.js).
-function introOf() {
-  const all = SB.intro || {}, h = location.hash.slice(1).replace(/^invite-?/, ''), k = ready() ? id() : Object.keys(all).find(k => !h || h === 'board' || h === all[k].link || h === 'cup-' + k), x = all[k];
-  if (!x || Date.now() >= x.until || (ready() && (!cups()[k] || isOn(k)))) return null;
-  return ready() && isFinal(k) ? null : { ...x, players: ready() ? listOfPlayers(k) : x.players };
-}
+// Before a tournament starts, its page is the banner with the players (or the teams, once final). The scoreboard takes over only
+// when the admin taps Start tournament (or a match is started), never by the clock.
+const beforeStart = () => inviting(id());
+const LOADING = () => `<div class="wait"><img src="smash-photo.jpg" width="1080" height="540" alt=""><p>${late ? 'The page cannot reach the tournament yet. Still trying.' : 'Loading'}</p></div>`;
 const roster = (p, caps = []) => `<ol class="roster" style="grid-template-rows:repeat(${Math.ceil(p.length / 2)},auto)">${p.map(x => `<li><span>${esc(x)}</span>${caps.includes(x) ? '<b>Captain</b>' : ''}</li>`).join('')}</ol>`;
 // Any upcoming team cup shows its list of players until the teams are final.
 const lineupSoon = () => { const p = teamsShown(id()) || R.ev ? [] : listOfPlayers(id()); return p.length ? `<section><h2>Players</h2><p>${p.length} confirmed. The teams are not final yet.</p>${roster(p)}</section>` : ''; };
 const SIDES = (caps = []) => `<section><h2>The teams</h2><div class="sides">${['a', 'b'].map(t => `<div class="${t}"><h3>${esc(tname(t))}</h3><ol>${R.N.map(i => `<li>${esc(pname(t, i))}${(caps.length ? caps.includes(pname(t, i)) : leads(team(t))[0] === i) ? ' <b>Captain</b>' : ''}</li>`).join('')}</ol></div>`).join('')}</div></section>`;
-const INTRO = x => `${x.banner ? `<img class="bnr" src="${x.banner}" width="1080" height="1680" alt="${esc(x.alt)}">` : '<p class="wrap">Making the banner</p>'}<div class="wrap intro">${me || practice ? who() : ''}
+const INTRO = x => `${x.banner ? `<img class="bnr" src="${x.banner}" width="1080" height="1680" alt="${esc(x.alt)}">` : '<div class="bnr blank"></div>'}<div class="wrap intro">${me || practice ? who() : ''}
   ${x.sides ? SIDES(x.captains) : `${x.pick ? `<section class="pickday"><h2>Teams are picked on ${esc(x.pick)}</h2><p>Captains <b>${x.captains.map(esc).join('</b> and <b>')}</b> will choose the two teams.</p></section>` : ''}
   ${x.players.length ? `<section><h2>Players</h2><p>${x.players.length} confirmed.</p>${roster(x.players, x.captains)}</section>` : ''}`}
   <section><h2>${R.ev ? 'The format' : 'Points and how to win'}</h2>${R.ev ? `<p>${esc(formatLine(R))}</p><ul>${Sports.lines(R.f, R.f.best, R.f.bestF).filter(Boolean).map(l => `<li>${l}</li>`).join('')}</ul>` : `<p class="gist">${gist(R)}</p>${howPoints()}`}</section>
-  ${x.save || ''}${me || practice || !ready() ? '' : `<p><button class="btn" id="in" data-go="signin">${R.ev ? 'Scorer' : 'Captain'} sign in</button></p>`}</div>`;
-// The invite page of any tournament. Its banner is drawn here unless config.js names a ready-made one.
+  ${x.save || ''}${me || practice || !ready() ? '' : `<p><button class="btn" id="in" data-go="signin">${R.ev ? 'Scorer' : 'Captain'} sign in</button></p>`}${x.more ? '<p><a class="btn" href="#cups">All tournaments</a></p>' : ''}</div>`;
+// The invite page of any tournament. The banner is drawn from what is saved in Admin, so a new date, time or venue shows everywhere.
 let inv = { key: '', url: '' };
-V.invite = () => {
-  if (!ready()) return `<div class="wrap"><p>${late ? 'The invite cannot be reached yet. Still trying.' : 'Loading the invite'}</p></div>`;
+V.invite = main => {
   const k = id(), c = cup(), x = (SB.intro || {})[k] || {}, key = JSON.stringify([k, c.name, c.year, c.start, c.place, c.note, c.format]);
-  if (!x.banner && inv.key !== key) { if (inv.url) URL.revokeObjectURL(inv.url); inv = { key, url: '' }; posterOf(k, c, 'invite', 0, KIND.invite).then(b => { if (b && inv.key === key) { inv.url = URL.createObjectURL(b); draw(); } }); }
+  if (inv.key !== key) { if (inv.url) URL.revokeObjectURL(inv.url); inv = { key, url: '' }; posterOf(k, c, 'invite', 0, KIND.invite).then(b => { if (b && inv.key === key) { inv.url = URL.createObjectURL(b); draw(); } }); }
   const sides = !R.ev && isFinal(k), people = R.ev ? R.N.map(e => entrant(e)).filter(n => !/^(Player|Pair) \d+$/.test(n)) : listOfPlayers(k);
-  return INTRO({ banner: x.banner || inv.url, alt: x.alt || message4(c), captains: x.captains || [], pick: x.pick, players: people, sides, save: x.banner && c.start !== x.until ? '' : save8(c) });       // no second date under a ready-made banner that says another time
+  return INTRO({ banner: inv.url, alt: message4(c), captains: x.captains || [], pick: x.pick, players: people, sides, save: save8(c), more: main && Object.keys(cups()).length > 1 });
 };
 const message4 = c => `You’re invited: ${label(c)}. ${c.start ? day(c.start) + ', ' + clock(c.start) + '. ' : ''}${c.place || ''}`;
 const TABS = [['board', 'Scores'], ['round', 'Matches'], ['teams', 'Teams'], ['players', 'MVP'], ['rules', 'Rules']];
@@ -589,9 +586,9 @@ function draw() {
   if (V[name] && !hit) lastTab = location.hash.slice(1) || 'board';
   const [tab, targ] = lastTab.split('-');
   const none = ready() && !liveId() && !(doc('cups/' + id()) || {}).gone && !['admin', 'cups'].includes(tab);
-  const pre = !['admin', 'cups'].includes(tab) && introOf(), inside = !!me || practice;
-  paint('view', none ? V.none() : tab === 'invite' && ready() ? V.invite() : pre && (!inside || ['board', 'cup', 'invite'].includes(tab)) ? INTRO(pre) : V[tab](D, targ));
-  paint('nav', (pre || tab === 'invite') && !inside ? '' : (R.ev ? EV.tabs() : TABS).map(([k, l]) => `<a href="#${k}" ${k === (tab === 'cup' ? 'board' : tab) ? 'aria-current="page"' : ''}>${l}</a>`).join(''));
+  const pre = !['admin', 'cups'].includes(tab) && ready() && !none && beforeStart(), inside = !!me || practice;
+  paint('view', !ready() ? LOADING() : none ? V.none() : tab === 'invite' || pre && (!inside || ['board', 'cup'].includes(tab)) ? V.invite(tab !== 'invite') : V[tab](D, targ));
+  paint('nav', (!ready() || pre || tab === 'invite') && !inside ? '' : (R.ev ? EV.tabs() : TABS).map(([k, l]) => `<a href="#${k}" ${k === (tab === 'cup' ? 'board' : tab) ? 'aria-current="page"' : ''}>${l}</a>`).join(''));
   paint('over', name === 'signin' && !admin() ? SIGNIN() : name === 'settings1' && F && admin() ? FORM() : name === 'links' && L && admin() ? LINKS() : name === 'names' && P && admin() ? NAMES() : name === 'poster' && card ? POSTER() : m && ready() && canWrite ? O[name](D, m) : '');
   document.body.style.overflow = $('over').innerHTML ? 'hidden' : '';
   if (phone) { const on = !!document.querySelector('.ump'); if (on !== awake) phone.awake(awake = on); }     // keep the screen on while scoring
@@ -677,7 +674,7 @@ const ACT = {
   start0(m, d, e) {
     const k = e.id, c = { ...cup(k) }; if (!c.on && !twice('start' + k)) return;
     if (c.on) delete c.on; else c.on = Date.now();
-    save('cups/' + k, c); toast(c.on ? 'Started. The invite link now opens the live scores.' : 'Not started. The invite link shows the invite again.');
+    save('cups/' + k, c); toast(c.on ? 'Started. Everyone now sees the live scores.' : 'Not started. Everyone sees the banner again.');
   },
   async copyinvite(m, d, e) { try { await copy(inviteLink(e.id)); toast('Invite link copied.'); } catch { toast(inviteLink(e.id)); } },
   split() { if (!readNames(F.pool).length) return toast('Add the players first.'); dividePool(true); toast('Teams shuffled. Change anyone below, then save.'); },

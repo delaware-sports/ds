@@ -167,12 +167,13 @@ function message() {
   l.push((card.kind === 'moved' ? 'Please add the new date to your calendar: ' : 'Add it to your calendar and follow live: ') + (inviting(card.id) ? inviteLink(card.id) : link(card.id)));
   return l.join('\n');
 }
-function posterOf(k, c, kind, was, kindText) {
+function posterData(k, c, kind, was, kindText) {
   const X = Rules.make(c.format), photo = ((SB.intro || {})[k] || {}).art;
-  return window.Poster({ label: kindText, title: c.name || NAME, year: c.year, off: kind === 'cancelled', trophies: hasTrophies(c) && kind !== 'cancelled',
+  return { label: kindText, title: c.name || NAME, year: c.year, off: kind === 'cancelled', trophies: hasTrophies(c) && kind !== 'cancelled',
     when: c.start ? day(c.start).replace(/ (\d+)$/, '\u00a0$1') : 'Date to be announced', time: c.start ? clock(c.start) : '', was: was ? day(was) : '', place: c.place || 'Venue to be announced', note: c.note || '',
-    stats: X.ev ? [[X.people, 'players'], [X.MATCHES.length, 'matches'], ...(X.f.best > 1 ? [[X.f.best, sport(X.f).part + 's at most']] : []), [X.f.to, sport(X.f).unit + 's ' + (X.f.best > 1 || sport(X.f).unit === 'point' ? 'a ' + sport(X.f).part : 'to win')]] : [[2 * X.f.n, 'players'], [X.last, X.last === 1 ? 'round' : 'rounds'], [X.MATCHES.length, 'matches'], [X.total, 'points']], art: photo || sport(X.f).art, word: photo || !sport(X.f).plain ? '' : sport(X.f) === Sports.S.other ? 'Game on' : sport(X.f).name, rule: X.ev ? formatLine(X) : ([Sports.S.tt, Sports.S.other].includes(sport(X.f)) ? '' : sport(X.f).name + '. ') + gist(X), link: link(k).replace(/^https?:\/\//, '') });
+    stats: X.ev ? [[X.people, 'players'], [X.MATCHES.length, 'matches'], ...(X.f.best > 1 ? [[X.f.best, sport(X.f).part + 's at most']] : []), [X.f.to, sport(X.f).unit + 's ' + (X.f.best > 1 || sport(X.f).unit === 'point' ? 'a ' + sport(X.f).part : 'to win')]] : [[2 * X.f.n, 'players'], [X.last, X.last === 1 ? 'round' : 'rounds'], [X.MATCHES.length, 'matches'], [X.total, 'points']], art: photo || sport(X.f).art, word: photo || !sport(X.f).plain ? '' : sport(X.f) === Sports.S.other ? 'Game on' : sport(X.f).name, rule: X.ev ? formatLine(X) : ([Sports.S.tt, Sports.S.other].includes(sport(X.f)) ? '' : sport(X.f).name + '. ') + gist(X), link: link(k).replace(/^https?:\/\//, '') };
 }
+const posterOf = (...a) => window.Poster(posterData(...a));
 async function paintCard() {
   const c = card.cup, no = ++picNo; if (pic) URL.revokeObjectURL(pic.url); pic = null; draw();
   const blob = await posterOf(card.id, c, card.kind, card.was, kindName());
@@ -563,20 +564,24 @@ const roster = (p, caps = []) => `<ol class="roster" style="grid-template-rows:r
 // Any upcoming team cup shows its list of players until the teams are final.
 const lineupSoon = () => { const p = teamsShown(id()) || R.ev ? [] : listOfPlayers(id()); return p.length ? `<section><h2>Players</h2><p>${p.length} confirmed. The teams are not final yet.</p>${roster(p)}</section>` : ''; };
 const SIDES = (caps = []) => `<section><h2>The teams</h2><div class="sides">${['a', 'b'].map(t => `<div class="${t}"><h3>${esc(tname(t))}</h3><ol>${R.N.map(i => `<li>${esc(pname(t, i))}${(caps.length ? caps.includes(pname(t, i)) : leads(team(t))[0] === i) ? '\u00a0<b title="Captain" aria-label="Captain">C</b>' : ''}</li>`).join('')}</ol></div>`).join('')}</div></section>`;
-const INTRO = x => `${x.banner ? `<img class="bnr" src="${x.banner}" width="1080" height="1680" alt="${esc(x.alt)}">` : '<div class="bnr blank"></div>'}<div class="wrap intro">${me || practice ? who() : ''}
-  ${x.sides ? SIDES(x.captains) : `${x.pick ? `<section class="pickday"><h2>Teams are picked on ${esc(x.pick)}</h2><p>Captains <b>${x.captains.map(esc).join('</b> and <b>')}</b> will choose the two teams.</p></section>` : ''}
+// The same banner as the shareable picture, but as ordinary page content, so it is there at once and never waits for a drawing.
+const BANNER = p => `<div class="bn"><div class="bn-p"><img src="${p.art}" width="1080" height="540" alt="" decoding="sync">${p.word ? `<b>${esc(p.word)}</b>` : ''}</div>
+  <div class="bn-n"><i>${esc(p.label || 'You’re invited')}</i><div><h1 style="--s:${Math.round(Math.max(70, Math.min(150, 1670 / Math.max(1, p.title.length))))}">${esc(p.title)}</h1><b>${esc(p.year)}</b></div><p>${esc(p.rule)}</p></div>
+  <div class="bn-w"><div><small>When</small><strong>${esc(p.when)}</strong><em>${esc(p.time)}</em></div><div><small>Where</small><strong>${esc(p.place)}</strong>${p.note ? `<span>${esc(p.note)}</span>` : ''}</div></div>
+  <div class="bn-s">${p.stats.map(([n, w]) => `<div><b>${n}</b>${esc(w)}</div>`).join('')}</div>
+  <div class="bn-t">${p.trophies ? '<img src="trophies.jpg" width="1400" height="1044" alt="" decoding="sync"><div><b>Six trophies</b><p>One team takes them all home</p></div>' : '<div><b>Who takes the cup?</b></div>'}</div>
+  <p class="bn-l">Live scores: ${esc(p.link)}</p></div>`;
+const INTRO = x => `${BANNER(x.data)}<div class="wrap intro">${me || practice ? who() : ''}
+  ${x.sides ? SIDES(x.captains) : `${x.pick ? `<section class="pickday"><h2>Teams are picked ${esc(x.pick)}</h2><p>Captains <b>${x.captains.map(esc).join('</b> and <b>')}</b> will choose 1 player at a time to form the teams.</p></section>` : ''}
   ${x.players.length ? `<section><h2>Players</h2><p>${x.players.length} confirmed.</p>${roster(x.players, x.captains)}</section>` : ''}`}
   <section><h2>${R.ev ? 'The format' : 'Points and how to win'}</h2>${R.ev ? `<p>${esc(formatLine(R))}</p><ul>${Sports.lines(R.f, R.f.best, R.f.bestF).filter(Boolean).map(l => `<li>${l}</li>`).join('')}</ul>` : `<p class="gist">${gist(R)}</p>${howPoints()}`}</section>
   ${x.save || ''}${me || practice || !ready() ? '' : `<p><button class="btn" id="in" data-go="signin">${R.ev ? 'Scorer' : 'Captain'} sign in</button></p>`}${x.more ? '<p><a class="btn" href="#cups">All tournaments</a></p>' : ''}</div>`;
-// The invite page of any tournament. The banner is drawn from what is saved in Admin, so a new date, time or venue shows everywhere.
-let inv = { key: '', url: '' };
+// The invite page of any tournament. It uses what is saved in Admin, so a new date, time or venue shows everywhere.
 V.invite = main => {
-  const k = id(), c = cup(), x = (SB.intro || {})[k] || {}, key = JSON.stringify([k, c.name, c.year, c.start, c.place, c.note, c.format]);
-  if (inv.key !== key) { if (inv.url) URL.revokeObjectURL(inv.url); inv = { key, url: '' }; posterOf(k, c, 'invite', 0, KIND.invite).then(b => { if (b && inv.key === key) { inv.url = URL.createObjectURL(b); draw(); } }); }
+  const k = id(), c = cup(), x = (SB.intro || {})[k] || {};
   const sides = !R.ev && isFinal(k), people = R.ev ? R.N.map(e => entrant(e)).filter(n => !/^(Player|Pair) \d+$/.test(n)) : listOfPlayers(k);
-  return INTRO({ banner: inv.url, alt: message4(c), captains: x.captains || [], pick: x.pick, players: people, sides, save: save8(c), more: main && Object.keys(cups()).length > 1 });
+  return INTRO({ data: posterData(k, c, 'invite', 0, KIND.invite), captains: x.captains || [], pick: x.pick, players: people, sides, save: save8(c), more: main && Object.keys(cups()).length > 1 });
 };
-const message4 = c => `You’re invited: ${label(c)}. ${c.start ? day(c.start) + ', ' + clock(c.start) + '. ' : ''}${c.place || ''}`;
 const TABS = [['board', 'Scores'], ['round', 'Matches'], ['teams', 'Teams'], ['players', 'MVP'], ['rules', 'Rules']];
 function draw() {
   let hit = hashCup();

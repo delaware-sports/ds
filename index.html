@@ -11,6 +11,7 @@
 <meta property="og:image" content="https://delaware-sports.github.io/ds/smash-photo.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preload" as="image" href="smash-photo.jpg">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -66,8 +67,15 @@ nav a[aria-current]{border-color:var(--ball)}
 .how{justify-self:start;margin-top:8px}.how::after{content:"";display:inline-block;width:8px;height:8px;margin-left:10px;border:solid;border-width:0 2px 2px 0;transform:translateY(-3px) rotate(45deg)}.how[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
 .howto{background:var(--soft);border-radius:8px;padding:14px 16px;margin-top:8px}.howto ul{list-style:none;padding:0;margin:10px 0}.howto li{display:grid;grid-template-columns:76px 1fr;gap:10px;padding:5px 0}.howto small{font-size:15px;color:var(--dim)}
 nav:empty{display:none}
-.bnr{display:block;width:100%;max-width:560px;height:auto;margin:auto}.intro{max-width:592px}.intro .gist{text-align:left;margin:8px 0 0}
-.blank{aspect-ratio:1080/1680;background:#17131a}.wait{max-width:560px;margin:auto;background:#17131a;color:#fff;text-align:center;padding-bottom:28px;font-size:20px;font-weight:600}.wait img{display:block;width:100%;height:auto;margin-bottom:24px}
+.intro{max-width:592px}.intro .gist{text-align:left;margin:8px 0 0}
+.bn{--u:calc(min(100vw,560px)/1080);width:100%;max-width:560px;margin:auto;color:#fff;background:#17131a;font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.08;text-align:center;overflow:hidden}.bn img{display:block;width:100%;height:auto}.bn p,.bn small,.bn span,.bn-s div{font-family:Barlow,system-ui,sans-serif;margin:0}
+.bn-p{position:relative}.bn-p b{position:absolute;inset:0;display:grid;place-content:center;font-size:calc(var(--u)*200)}
+.bn-n{position:relative;border-top:3px solid #fff;padding:calc(var(--u)*62) calc(var(--u)*36) calc(var(--u)*22)}.bn-n i{position:absolute;left:calc(var(--u)*38);top:calc(var(--u)*-70);width:calc(var(--u)*524);padding:calc(var(--u)*12) 0;background:#ffb000;color:#17131a;border-radius:6px;transform:rotate(-3deg);font-style:normal;font-size:calc(var(--u)*74)}
+.bn-n>div{display:flex;align-items:center;justify-content:center;gap:calc(var(--u)*30)}.bn-n h1{all:unset;display:block;font-size:calc(var(--u)*var(--s));line-height:1;overflow-wrap:anywhere}.bn-n>div b{flex:none;background:#ffb000;color:#17131a;border-radius:7px;padding:calc(var(--u)*14) calc(var(--u)*24);font-size:calc(var(--u)*92)}.bn-n p{font-weight:700;font-size:max(14px,calc(var(--u)*42));margin-top:calc(var(--u)*22);line-height:1.25}
+.bn-w{display:grid;grid-template-columns:1fr 1fr;gap:3px;background:#fff}.bn-w>div{background:#c8192c;padding:calc(var(--u)*30) calc(var(--u)*14) calc(var(--u)*56);display:grid;gap:calc(var(--u)*8);align-content:start;min-width:0;overflow-wrap:anywhere}.bn-w>div+div{background:#0a4f9e}.bn-w small{font-weight:700;font-size:max(13px,calc(var(--u)*32))}.bn-w strong{font-size:calc(var(--u)*66);font-weight:800}.bn-w em{font-style:normal;font-size:calc(var(--u)*58)}.bn-w span{font-weight:700;font-size:max(14px,calc(var(--u)*38));line-height:1.25}
+.bn-s{display:flex;background:#fff;color:#17131a;padding:calc(var(--u)*16) 0 calc(var(--u)*20)}.bn-s div{flex:1;font-weight:600;font-size:max(13px,calc(var(--u)*30));line-height:1.2}.bn-s b{display:block;font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:800;font-size:calc(var(--u)*80);line-height:1;color:#c8192c}.bn-s div:nth-child(even) b{color:#0a4f9e}
+.bn-t{display:flex;align-items:center}.bn-t img{width:47%}.bn-t div{flex:1;padding:calc(var(--u)*40) calc(var(--u)*24)}.bn-t b{font-size:calc(var(--u)*100);color:#ffb000}.bn-t p{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-size:calc(var(--u)*54);margin-top:calc(var(--u)*12)}.bn-l{font-weight:700;font-size:max(11.5px,calc(var(--u)*34));padding:calc(var(--u)*24) 8px;overflow-wrap:anywhere}
+.wait{max-width:560px;margin:auto;background:#17131a;color:#fff;text-align:center;padding-bottom:28px;font-size:20px;font-weight:600}.wait img{display:block;width:100%;height:auto;margin-bottom:24px}
 .pickday{background:var(--ball);color:#17131a;border-radius:10px;padding:18px 16px;display:grid;gap:6px;font-size:18px}
 textarea{width:100%;font:inherit;color:inherit;background:var(--bg);border:2px solid var(--line);border-radius:8px;padding:12px;line-height:1.5;resize:vertical}
 .sides{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.sides>div{border-radius:10px;padding:14px;color:#fff}.sides .a{background:var(--a)}.sides .b{background:var(--b)}.sides ol{margin:8px 0 0;padding-left:20px;font-size:17px;font-weight:600}.sides li{overflow-wrap:anywhere}.sides li b{background:#fff;color:#17131a;font-size:13px;padding:1px 8px;border-radius:4px;white-space:nowrap}
@@ -146,11 +154,11 @@ body:has(.ump) #toast{bottom:auto;top:58px}
 <nav id="nav" aria-label="Sections"></nav>
 <div id="over"></div>
 <div id="toast" role="status"></div>
-<script src="sports.js?v=1798581492"></script>
-<script src="rules.js?v=1798581492"></script>
-<script src="events.js?v=1798581492"></script>
-<script src="config.js?v=1798581492"></script>
-<script src="poster.js?v=1798581492"></script>
-<script src="app.js?v=1798581492"></script>
+<script src="sports.js?v=1798598765"></script>
+<script src="rules.js?v=1798598765"></script>
+<script src="events.js?v=1798598765"></script>
+<script src="config.js?v=1798598765"></script>
+<script src="poster.js?v=1798598765"></script>
+<script src="app.js?v=1798598765"></script>
 </body>
 </html>

@@ -56,6 +56,21 @@
       if (!early(m) || m.kind !== 's' || p.length !== 1) return null;
       return MATCHES.find(x => x.id !== m.id && early(x) && x.kind === 's' && docs[x.id] && !docs[x.id].status && (docs[x.id][team] || []).includes(i)) || null;
     }
+    // Puts player i of `team` into match `to` in place of player j (-1 for an empty place). Coming from match `from`, j goes there instead.
+    // Returns { docs } to save, or { why, who, at } when a lineup rule or a started match is in the way.
+    function trade(docs, team, from, i, to, j) {
+      const get = k => ((docs[k] || {})[team] || []).slice(), out = {}, a = from ? get(from) : [], b = get(to), size = find(to).size;
+      for (const k of [from, to]) if (k && (docs[k] || {}).status) return { why: 'That match has started', who: i, at: k };
+      if (from === to) return { docs: {} };
+      if (b.includes(i)) return { why: 'Already in this match', who: i, at: to };
+      if (from && j >= 0 && a.includes(j)) return { why: 'Already in this match', who: j, at: from };
+      if (j >= 0) b[b.indexOf(j)] = i; else if (b.length < size) b.push(i); else return { why: 'This match is full', who: i, at: to };
+      out[to] = { ...docs[to], [team]: b };
+      if (from) { if (j >= 0) a[a.indexOf(i)] = j; else a.splice(a.indexOf(i), 1); out[from] = { ...docs[from], [team]: a }; }
+      const now = { ...docs, ...out };
+      for (const k in out) for (const p of out[k][team]) { const why = blocked(now, team, find(k), p, out[k][team]); if (why) return { why, who: p, at: k }; }
+      return { docs: out };
+    }
     const ready = (docs, m) => ['a', 'b'].every(t => { const p = (docs[m.id] && docs[m.id][t]) || []; return p.length === m.size && p.every(i => !blocked(docs, t, m, i, p)); });
 
     function standing(docs) {
@@ -107,7 +122,7 @@
       }
       return rows.sort((x, y) => y.cup - x.cup || y.w - x.w || y.diff - x.diff || x.l - y.l);
     }
-    return { f, N, MATCHES, DECIDER, ALL, total, need, last, find, early, won, canEnd, validFinal, winner, deuce, server, blocked, swap, ready, standing, draw, players };
+    return { f, N, MATCHES, DECIDER, ALL, total, need, last, find, early, won, canEnd, validFinal, winner, deuce, server, blocked, swap, trade, ready, standing, draw, players };
   }
 
   const Rules = { DEFAULT, clean, check, make };

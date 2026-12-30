@@ -329,8 +329,9 @@ function cupPyramid(s, D, pre, edit) {
   if (pre && !teamsShown(id())) D = {};
   const box = m => {
     const d = D[m.id] || {}, w = R.winner(d), live = d.status === 'live';
-    const half = t => `<span class="${t}${w === t ? ' won' : w ? ' out' : ''}">${d[t] && d[t].length ? d[t].map(i => esc(pname(t, i))).join('<br>') : 'To pick'}</span>`;
-    const [open, close] = edit ? [d.status ? '<div aria-disabled="true"' : `<button data-go="lineup-${m.id}" id="cl-${m.id}"`, d.status ? '</div>' : '</button>'] : [`<a href="#round-${m.round}"`, '</a>'];
+    const ln = (t, i) => `<em class="ln${i < 0 ? ' none' : ''}" data-l="${m.id}" data-t="${t}" data-p="${i}">${i < 0 ? 'To pick' : esc(pname(t, i))}</em>`;
+    const half = t => { const p = d[t] || []; return `<span class="${t}${w === t ? ' won' : w ? ' out' : ''}">${edit && !d.status ? [...p.map(i => ln(t, i)), ...Array(Math.max(0, m.size - p.length)).fill(ln(t, -1))].join('') : p.length ? p.map(i => esc(pname(t, i))).join('<br>') : 'To pick'}</span>`; };
+    const [open, close] = edit ? [d.status ? '<div aria-disabled="true"' : '<div', '</div>'] : [`<a href="#round-${m.round}"`, '</a>'];
     return `${open} class="cb${live ? ' on' : ''}" aria-label="${title(m)}${w ? ', won by ' + esc(tname(w)) : live ? ', live' : ''}"><small>${m.kind.toUpperCase()}${m.n}${d.status ? ` <b>${d.sa}–${d.sb}</b>` : ''}</small>${half('a')}${half('b')}${close}`;
   };
   const row = r => {
@@ -510,22 +511,30 @@ const seatName = ([k, i]) => k === 'p' ? entrant(i) : k === 'r' ? R.stages[i] : 
 const canRedraw = (X, D) => (!X.ev || X.groups.length > 0 || X.rounds > 1) && X.MATCHES.some(m => !(D[m.id] || {}).status);
 // One tappable thing outside the pyramid: a player or pair ('p'), or a round ('r').
 const chip = (k, i, text, can, n = '') => { const p = DR.pick, on = p && p[0] === k && p[1] === i; return `<button class="seat${on ? ' sel' : p && can && p[0] === k ? ' to' : ''}" id="s-${k}${i}${n}" data-act="seat" data-k="${k}" data-i="${i}" aria-pressed="${!!on}"${can ? '' : ' disabled'}>${text}</button>`; };
-function REDRAW(D) {
-  const head = `<div><h2>${R.ev ? 'Change the draw' : 'Change lineups'}</h2><p>${esc(label(cup()))}</p></div>`, done = '<button class="btn main" id="back" data-go="back">Done</button>';
+function REDRAW(D, inner) {      // `inner`: as a part of the Edit screen
+  const wrap = (ask, body, row) => inner ? `<section class="rdw din"><div><h3>${R.ev ? 'The draw' : 'Lineups'}</h3></div><p class="sum" aria-live="polite">${ask}</p>${body}${row ? `<div class="row">${row}</div>` : ''}</section>`
+    : `<div class="sheet" role="dialog" aria-label="Change the draw"><div class="rdw"><div><h2>${R.ev ? 'Change the draw' : 'Change lineups'}</h2><p>${esc(label(cup()))}</p></div><p class="sum stick" aria-live="polite">${ask}</p>${body}<div class="row"><button class="btn main" id="back" data-go="back">Done</button>${row}</div></div></div>`;
   if (!R.ev) {
     const early = R.MATCHES.filter(R.early), begun = early.some(m => (D[m.id] || {}).status), has = early.some(m => D[m.id] && (D[m.id].a || D[m.id].b));
-    return `<div class="sheet" role="dialog" aria-label="Change the draw"><div class="rdw">${head}<p class="sum">Tap a match to choose who plays in it. Live and finished matches are locked.</p>${early.length && !begun ? `<div class="row"><button class="btn" id="draw" data-act="draw">${armed === 'draw' ? 'Tap again to replace lineups' : has ? 'Redraw the lineups' : 'Draw the lineups for me'}</button></div>` : ''}${cupPyramid(R.standing(D), D, false, true)}<div class="row">${done}</div></div></div>`;
+    const bench = ['a', 'b'].map(t => `<div class="bench ${t}"><b>${esc(tname(t))}</b>${R.N.map(i => `<em class="ln" data-t="${t}" data-p="${i}">${esc(pname(t, i))}</em>`).join('')}</div>`).join('');
+    return wrap('Hold a name and drag it. Drop it on a teammate in another match to swap them, or drag a player from the team rows into a match.',
+      `<div class="benches">${bench}</div>${cupPyramid(R.standing(D), D, false, true)}<p class="dim">Live and finished matches are locked. Each change saves at once.</p>`,
+      early.length && !begun ? `<button class="btn" id="draw" data-act="draw">${armed === 'draw' ? 'Tap again to replace lineups' : has ? 'Redraw the lineups' : 'Draw the lineups for me'}</button>` : '');
   }
   const S = R.slots(D), p = DR.pick, last = DR.undo.at(-1), rr = R.f.type === 'rr', two = R.f.mode === 'd', no = R.fixed(D), changed = (D.feed && Object.keys(D.feed).length) || (R.groups.length && (D.order || []).length);
   const order = R.N.map(i => (D.order || []).length === R.f.n ? D.order[i] : i), unit = two ? 'pair' : 'player';
-  const ask = !p ? rr ? `Tap two ${unit}s to swap them everywhere, or tap two rounds to swap when they are played.` : R.groups.length ? `Tap two ${unit}s to swap them, or tap two places in the same knockout round.` : 'Tap a name, then tap another in the same round. They change places, and every match follows.'
-    : `<b>${esc(seatName(p))}</b> is picked. Now tap ${p[0] === 'p' ? 'another ' + unit : p[0] === 'r' ? 'another round' : 'the one to swap with, in the same round'}.`;
+  const ask = p ? `<b>${esc(seatName(p))}</b> is picked.` : rr ? `Hold a ${unit} and drag it onto another to swap them everywhere, or drag one round onto another.` : R.groups.length ? `Hold a ${unit} and drag it onto another to swap them. In the knockout, drop it in the same round.` : 'Hold a name and drag it onto another in the same round. They change places, and every match follows.';
   const lists = rr ? `<section><h3>Rounds</h3><div class="rrs">${R.stages.map((x, r) => `<div class="rs"><div class="rh">${chip('r', r, x, R.openRound(D, r))}</div>${R.MATCHES.filter(m => m.stage === r).map(m => { const d = D[m.id] || {}; return `<div class="tie">${[0, 1].map(i => chip('p', S[m.id][i].e, esc(entrant(S[m.id][i].e)), !no.has(S[m.id][i].e), '-' + m.id)).join(`<b>${d.status === 'done' ? d.sa + '–' + d.sb : d.status ? 'Live' : 'v'}</b>`)}</div>`; }).join('')}</div>`).join('')}</div></section>`
     : R.groups.length ? `<section><h3>Groups</h3><div class="gps">${R.groups.map((l, g) => `<div><b>Group ${R.letter(g)}</b>${l.map(s => chip('p', order[s], esc(entrant(order[s])), !no.has(order[s]))).join('')}</div>`).join('')}</div></section>` : '';
-  return `<div class="sheet" role="dialog" aria-label="Change the draw"><div class="rdw">${head}<p class="sum stick" aria-live="polite">${ask}</p>${lists}${EV.pyramid(D, S, true)}
-  <p class="dim">${R.groups.length ? `A ${unit} who has started playing is locked. ` : ''}Live and finished matches never change. Each swap saves at once and shows to everyone.</p>
-  <div class="row">${done}${last && R.canUse(D, last) ? '<button class="btn" id="undr" data-act="undraw">Undo the last swap</button>' : ''}${changed && R.canUse(D, { order: [], feed: {} }) ? '<button class="btn" id="pldr" data-act="plaindraw">Back to the normal draw</button>' : ''}</div></div></div>`;
+  return wrap(ask, `${lists}${EV.pyramid(D, S, true)}<p class="dim">${R.groups.length ? `A ${unit} who has started playing is locked. ` : ''}Live and finished matches never change. Each swap saves at once and shows to everyone.</p>`,
+    `${last && R.canUse(D, last) ? '<button class="btn" id="undr" data-act="undraw">Undo the last swap</button>' : ''}${changed && R.canUse(D, { order: [], feed: {} }) ? '<button class="btn" id="pldr" data-act="plaindraw">Back to the normal draw</button>' : ''}`);
 }
+// The same thing inside Edit, for a tournament that is already saved.
+const DRAWIN = () => {
+  if (!F.id || !DR || !DR.form || id() !== F.id) return '';
+  if (JSON.stringify(Rules.clean(F.f)) !== JSON.stringify(Rules.clean(cup(F.id).format))) return `<section><h3>${Rules.isEvent(F.f) ? 'The draw' : 'Lineups'}</h3><p class="sum">Save your changes first. The new matches show here after that.</p></section>`;
+  return REDRAW(matches(), true);
+};
 
 /* ---------- the tournament form: F holds what is typed until Save ---------- */
 let F = null;
@@ -569,6 +578,7 @@ function FORM() {
   ${inp('note', 'Message to players (optional)', 'text', 'maxlength="120" placeholder="Such as what to bring"')}
   <p class="dim">The invite and link are public, so think twice before entering a full home address.</p>
   ${ev ? ENTRY() : `${POOLBOX()}<div><h3>Teams</h3><p class="dim">The captain and vice captain can change their players and keep score, before and during the tournament. If you do not choose, the first two players are used.</p></div>${F.final ? '<p class="sum"><b>The teams are final.</b> To change players, unfinalize the teams in Admin first.</p>' : F.lock ? '' : '<div class="row"><button class="btn" id="shuf" data-act="split">Shuffle the teams</button></div>'}${TEAMS()}${F.id && !Rules.isEvent(cup(F.id).format) && (F.final || !started(F.id)) ? `<div class="fin"><p>${F.final ? '<b>The teams are final.</b> Everyone can see them.' : isOn(F.id) ? 'The teams are not final.' : 'The teams are not final. Others see only the player names.'}</p><button class="btn main go" id="fin" data-act="finedit">${F.final ? 'Unfinalize teams' : 'Finalize teams'}</button></div>` : ''}`}${F.id ? '' : `<label>${ev ? 'Scorer' : 'Captain'} code (4 digits)<input id="t-code" data-f="code" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(F.code)}"></label><p class="dim">${ev ? 'Whoever keeps score signs in with this code.' : 'The captains and vice captains of both teams sign in with this one code.'} It starts as last time’s code if there was one. It never shows on the banner or public page.</p>`}
+  ${DRAWIN()}
   <h3>Format</h3>${F.lock ? '<p><b>Scores have been entered, so the format is locked.</b> Clear the scores in Admin to change it.</p>' : ''}
   ${ev ? EVSET(f, dis) : `<div class="rset"><div class="dim"><span></span><span>Singles</span><span>Doubles</span><span>Points each</span><span></span></div>${f.rounds.map((r, i) => `<div><b>${f.final && i === f.rounds.length - 1 ? 'Final' : 'R' + (i + 1)}</b>${['s', 'd', 'p'].map(k => sel(k + i, r[k], k === 'p' ? upTo(1, 20) : upTo(0, 6), ` data-r="${i}" data-k="${k}" aria-label="Round ${i + 1} ${{ s: 'singles', d: 'doubles', p: 'points' }[k]}"${dis}`)).join('')}<button class="btn" id="rm${i}" data-act="rmround" data-i="${i}" aria-label="Remove round ${i + 1}"${f.rounds.length < 2 ? ' disabled' : dis}>×</button></div>`).join('')}</div>
   <div class="row"><button class="btn" id="addr" data-act="addround"${f.rounds.length > 7 ? ' disabled' : dis}>Add a round</button><button class="btn" id="std" data-act="standard"${dis}>Standard format</button></div>
@@ -637,9 +647,9 @@ const O = {   // full-screen steps for one match
 };
 
 /* ---------- drawing: only touch the page when the markup really changed ---------- */
-let awake = false, force = false, armed = '', flip = false, lastTab = 'board'; const shown = {};
+let drag = null, awake = false, force = false, armed = '', flip = false, lastTab = 'board'; const shown = {};
 function paint(id, html) {
-  if (shown[id] === html) return;
+  if (shown[id] === html || (id === 'over' && drag && drag.on)) return;      // nothing moves under a finger that is dragging
   const f = document.activeElement, box = $(id);
   if (f && (/INPUT|TEXTAREA/.test(f.tagName) || (f.tagName === 'SELECT' && !force)) && box.contains(f) && shown[id]) return;   // never rebuild a box being typed in
   const keep = f && box.contains(f) && f.id, y = box.firstElementChild && box.firstElementChild.scrollTop;
@@ -706,10 +716,66 @@ async function newest() {
 }
 newest(); setInterval(newest, 60000); document.addEventListener('visibilitychange', newest);
 let lastHash = '';
-function route() { if (DR && !/^#(redraw|lineup-)/.test(location.hash)) { if (!/^#(score|final)-/.test(location.hash)) view = DR.back; DR = null; } armed = ''; boss = false; if (location.hash !== '#settings1') F = null; shown.over = null; if (document.activeElement) document.activeElement.blur(); draw(); const h = location.hash; if ((V[h.slice(1).split('-')[0]] || hashCup()) && lastHash && !O[lastHash.slice(1).split('-')[0]]) scrollTo(0, 0); lastHash = h || '#board'; }
+function route() { stopDrag(); if (DR && !(DR.form ? location.hash === '#settings1' : /^#(redraw|lineup-)/.test(location.hash))) { if (!/^#(score|final)-/.test(location.hash)) view = DR.back; DR = null; } armed = ''; boss = false; if (location.hash !== '#settings1') F = null; shown.over = null; if (document.activeElement) document.activeElement.blur(); draw(); const h = location.hash; if ((V[h.slice(1).split('-')[0]] || hashCup()) && lastHash && !O[lastHash.slice(1).split('-')[0]]) scrollTo(0, 0); lastHash = h || '#board'; }
 addEventListener('hashchange', route);
 const go = h => { location.hash = h; };
 function twice(k) { if (armed === k) { armed = ''; return true; } armed = k; draw(); setTimeout(() => { if (armed === k) { armed = ''; draw(); } }, 4000); return false; }
+
+const seatKind = y => R.byId[y[0]] ? 'k' + R.byId[y[0]].ko : y[0];
+
+/* ---------- drag and drop: hold a name, move it, let go on another. Works the same with a finger and a mouse. ---------- */
+let dropped = 0;
+function stopDrag() { if (!drag) return; clearTimeout(drag.timer); cancelAnimationFrame(drag.raf); if (drag.ghost) drag.ghost.remove(); if (drag.over) drag.over.classList.remove('over'); drag.el.classList.remove('held'); document.body.classList.remove('dragging'); drag = null; }
+function lift() {
+  const f = document.activeElement; if (f && /INPUT|TEXTAREA|SELECT/.test(f.tagName)) f.blur();
+  if (!drag.el.isConnected) return stopDrag();
+  const b = drag.el.getBoundingClientRect(), g = document.createElement('div'); g.className = 'ghost'; g.textContent = drag.el.innerText.replace(/\n+/g, ' '); g.style.minWidth = Math.min(b.width, 160) + 'px'; document.body.append(g);
+  drag.on = true; drag.ghost = g; drag.el.classList.add('held'); document.body.classList.add('dragging'); if (navigator.vibrate) try { navigator.vibrate(15); } catch {}
+  const box = $('over').firstElementChild, roll = () => { if (!drag || !drag.on) return; const y = drag.y, v = y < 80 ? y - 80 : y > innerHeight - 80 ? y - innerHeight + 80 : 0; if (!v) drag.free = true; if (v && drag.free && box) { box.scrollTop += v / 6; aim(); } drag.raf = requestAnimationFrame(roll); };
+  aim(); roll();
+}
+// What is under the finger: the nearest name in the box it is over.
+function dropAt() {
+  const u = document.elementFromPoint(drag.x, drag.y), seat = !!drag.el.dataset.k; if (!u) return null;
+  const hit = u.closest(seat ? '.seat' : '.ln[data-l]'); if (hit && (seat || hit.dataset.t === drag.el.dataset.t)) return hit;
+  const box = u.closest(seat ? '.pb' : '.cb'); if (!box) return null;
+  const far = e => { const b = e.getBoundingClientRect(); return Math.hypot((b.left + b.right) / 2 - drag.x, (b.top + b.bottom) / 2 - drag.y); };
+  return [...box.querySelectorAll(seat ? '.seat' : `.ln[data-t="${drag.el.dataset.t}"]`)].sort((a, b) => far(a) - far(b))[0] || null;
+}
+const fits = (a, b) => b && a !== b && !b.disabled && (a.dataset.k ? seatKind([a.dataset.k, +a.dataset.i]) === seatKind([b.dataset.k, +b.dataset.i]) : a.dataset.l !== b.dataset.l);
+function aim() {
+  drag.ghost.style.transform = `translate(${drag.x}px,${drag.y}px) translate(-50%,-130%) rotate(-2deg)`;
+  const t = dropAt(), over = fits(drag.el, t) ? t : null; if (over === drag.over) return;
+  if (drag.over) drag.over.classList.remove('over'); drag.over = over; if (over) over.classList.add('over');
+}
+function drop() {
+  const a = drag.el, b = dropAt(), ok = fits(a, b); stopDrag(); dropped = Date.now();
+  if (!b || a === b || !admin()) return draw();
+  if (a.dataset.k) {
+    if (!ok) { toast(b.disabled ? 'That place is locked.' : 'Drop it on a name in the same round.'); return draw(); }
+    DR.pick = [a.dataset.k, +a.dataset.i]; return ACT.seat(0, 0, b.dataset);
+  }
+  if (!ok) return draw();
+  const t = a.dataset.t, i = +a.dataset.p, j = +b.dataset.p, D = matches(), x = R.trade(D, t, a.dataset.l || '', i, b.dataset.l, j);
+  if (x.why) { toast(`${pname(t, x.who)} cannot play ${title(R.find(x.at))}: ${x.why.charAt(0).toLowerCase() + x.why.slice(1)}.`); return draw(); }
+  for (const k in x.docs) put(at('matches/' + k), x.docs[k]);
+  toast(a.dataset.l && j >= 0 ? `${pname(t, i)} and ${pname(t, j)} changed places.` : `${pname(t, i)} plays ${title(R.find(b.dataset.l))}.`);
+}
+document.addEventListener('pointerdown', ev => {
+  const el = ev.target.closest && ev.target.closest('.seat,.ln'); if (drag || !ev.isPrimary || ev.button || !el || el.disabled || el.classList.contains('none') || !$('over').contains(el)) return;
+  drag = { el, x: ev.clientX, y: ev.clientY, x0: ev.clientX, y0: ev.clientY, id: ev.pointerId, touch: ev.pointerType !== 'mouse' };
+  if (drag.touch) drag.timer = setTimeout(() => { if (drag && !drag.on) lift(); }, 180);       // a short hold, so a swipe still scrolls
+});
+document.addEventListener('pointermove', ev => {
+  if (!drag || ev.pointerId !== drag.id) return; drag.x = ev.clientX; drag.y = ev.clientY;
+  if (drag.on) return aim();
+  if (Math.hypot(drag.x - drag.x0, drag.y - drag.y0) > 8) drag.touch ? stopDrag() : lift();
+});
+document.addEventListener('pointerup', ev => { if (drag && ev.pointerId === drag.id) drag.on ? drop() : stopDrag(); });
+document.addEventListener('pointercancel', ev => { if (drag && ev.pointerId === drag.id) { stopDrag(); draw(); } });
+$('over').addEventListener('touchmove', ev => { if (drag && drag.on && ev.cancelable) ev.preventDefault(); }, { passive: false });
+document.addEventListener('contextmenu', ev => { if (drag || (ev.target.closest && ev.target.closest('.seat,.ln'))) ev.preventDefault(); });
+document.addEventListener('click', ev => { if (Date.now() - dropped < 350) { ev.preventDefault(); ev.stopPropagation(); } }, true);
 
 const ACT = {
   signout() { setMe(null); draw(); },
@@ -753,9 +819,9 @@ const ACT = {
   },
   seeding() { if (!started(id())) put(at('teams/a'), { ...team('a'), order: [], feed: {} }); },
   redraw(m, d, e) { DR = { back: view, pick: null, undo: [] }; view = e.id; go('redraw'); },
-  // The admin taps two things of the same kind and they change places: two knockout places in one round, two players or pairs, or two rounds.
+  // The admin drops one thing on another of the same kind and they change places: two knockout places in one round, two players or pairs, or two rounds.
   seat(m, d, e) {
-    const D = matches(), p = DR.pick, x = [e.k, +e.i], kind = y => R.byId[y[0]] ? 'k' + R.byId[y[0]].ko : y[0]; if (!admin()) return;
+    const D = matches(), p = DR.pick, x = [e.k, +e.i], kind = seatKind; if (!admin()) return;
     if (!p || kind(p) !== kind(x)) { DR.pick = x; return draw(); }
     DR.pick = null; if (p[0] === x[0] && p[1] === x[1]) return draw();
     if (R.byId[x[0]] && p[0] === x[0]) { toast('These two already play each other.'); return draw(); }
@@ -826,6 +892,7 @@ const ACT = {
     if (k && !practice) { const f = F; api('rpc/ds_codes', { p_token: me.token, p_cup: k, p_code: null }).then(c => { if (F === f && !f.ownCode && c) { f.code = c; const box = $('t-code'); if (box) box.value = c; draw(); } }).catch(() => {}); }
   },
   editcup(m, d, e) {
+    DR = { back: view, pick: null, undo: [], form: true }; view = e.id;       // the pyramid in Edit belongs to this tournament
     const c = cup(e.id), t = c.start && new Date(c.start);
     F = { id: e.id, name: c.name || NAME, year: c.year, date: t ? t.toLocaleDateString('en-CA', { timeZone: ZONE }) : '', time: t ? t.toLocaleTimeString('en-GB', { timeZone: ZONE, hour: '2-digit', minute: '2-digit' }) : '', hours: c.hours || 4, place: c.place || '', note: c.note || '', f: Rules.clean(c.format), lock: started(e.id), pool: (Rules.isEvent(c.format) ? entryOf(e.id).filter(Boolean) : poolOf(e.id)).join('\n'), t: teamsOf(e.id), e: entryOf(e.id) }; F.t0 = JSON.stringify(F.t); F.listed = c.pool || []; F.final = !!c.final; F.e0 = JSON.stringify(F.e); go('settings1');
   },
@@ -868,8 +935,9 @@ const ACT = {
 };
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-act],[data-go]'); if (!b || b.disabled) return;
+  if (b.dataset.act === 'seat' && ev.detail) return;        // names are dragged, not tapped; a keyboard can still pick two
   const f = document.activeElement; if (F && f && /INPUT|TEXTAREA/.test(f.tagName)) f.blur();
-  if (b.dataset.go) return go(b.dataset.go === 'back' ? DR && location.hash !== '#redraw' ? 'redraw' : lastTab : b.dataset.go);
+  if (b.dataset.go) return go(b.dataset.go === 'back' ? DR && !DR.form && location.hash !== '#redraw' ? 'redraw' : lastTab : b.dataset.go);
   const m = b.dataset.m && R.find(b.dataset.m); ACT[b.dataset.act](m, m && doc(at('matches/' + m.id)) || {}, b.dataset);
 });
 document.addEventListener('input', ev => {

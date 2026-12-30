@@ -71,3 +71,12 @@ test('other targets: 11 points, win by 1, shared cup', () => {
   assert(Y.won(21, 20)); assert(!Y.validFinal(22, 21));
   assert(Y.standing({ r1s1: win('a'), r1s2: win('b') }).shared);
 });
+test('dragging a player to another match keeps the lineup rules', () => {
+  const X = Rules.make(), D = { r1s1: { a: [0] }, r2s1: { a: [1] }, r3s1: { a: [0] }, r4s1: { a: [2] }, r1d1: { a: [0, 1] }, r2d1: { a: [2, 3] }, r3d1: { a: [0, 2] } };
+  assert.deepEqual(X.trade(D, 'a', 'r1s1', 0, 'r2s1', 1).docs, { r2s1: { a: [0] }, r1s1: { a: [1] } });
+  assert.equal(X.trade(D, 'a', '', 0, 'r4s1', 2).why, 'Has 2 singles');
+  assert.equal(X.trade(D, 'a', '', 1, 'r3d1', 2).why, 'Pair already used');
+  assert.equal(X.trade({ ...D, r2s1: { a: [1], status: 'live' } }, 'a', 'r1s1', 0, 'r2s1', 1).why, 'That match has started');
+  assert.deepEqual(X.trade(D, 'a', '', 4, 'r1s2', -1).docs, { r1s2: { a: [4] } });
+  assert.equal(X.trade(D, 'a', '', 2, 'r2d1', 3).why, 'Already in this match');
+});

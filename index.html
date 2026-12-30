@@ -148,6 +148,13 @@ p.big{font-size:60px!important;letter-spacing:.1em}
 .cb .a{background:#fbdfe2;color:#8c1020}.cb .b{background:#dce9f8;color:#083f82}.cb .a.won{background:var(--a);color:#fff}.cb .b.won{background:var(--b);color:#fff}.cb .out{background:#f1edf0;color:#625b66}.cb.on{box-shadow:0 0 0 3px var(--ball)}.cb.on small{background:var(--ball)}
 .cup p{padding:12px 16px 0;font-size:15px}
 @container (max-width:760px){.cr{padding-top:9px}.cr::before{height:9px}.cr h3{font-size:16px;padding:1px 2px 3px}.cr>div{gap:3px}.cb{font-size:min(11.5px,2.9cqw);border-radius:4px;letter-spacing:-.01em}.cb small{font-size:min(10.5px,2.7cqw);padding:2px 3px 1px}.cb span{padding:2px 3px}}
+.redraw{padding:20px 16px 0;text-align:center}.redraw .btn{border-color:#fff;color:#fff}
+.seat{all:unset;box-sizing:border-box;cursor:pointer;flex:1;min-height:36px;display:block;align-content:center;padding:2px 4px;margin:-2px 0;border-radius:4px;background:#fff3;box-shadow:inset 0 0 0 1.5px #fff9;overflow-wrap:anywhere;-webkit-tap-highlight-color:transparent}.pr.last:not(.n4,.n2,.n1) .pb:not(.bye) .seat{background:#f4f0f3;box-shadow:inset 0 0 0 1.5px #a59da8}
+.seat:disabled{cursor:default;background:none!important;box-shadow:none!important}.seat.to{box-shadow:inset 0 0 0 2px var(--ball)!important}.pb .seat.sel{background:var(--ball)!important;color:#17131a;box-shadow:none!important}.seat:focus-visible{outline:3px solid var(--ball);outline-offset:1px}
+.rdw .pyr{margin:0 -16px}.rdw .pb:has(.seat:disabled):not(:has(.seat:enabled)){opacity:.72}
+.gps{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin-top:10px}.gps>div{display:grid;gap:6px;align-content:start}.rs{display:grid;gap:6px}.rh .seat{display:inline-block;font-weight:700}
+.gps .seat,.rs .seat{min-height:44px;padding:5px 10px;margin:0;background:var(--soft);box-shadow:inset 0 0 0 1.5px var(--line);font-weight:600}.gps .seat.sel,.rs .seat.sel{background:var(--ball);color:#17131a;box-shadow:none}.gps .seat:disabled,.rs .seat:disabled{color:var(--dim);font-weight:400}.rs .tie{border:0;padding:0;min-height:0;grid-template-columns:1fr 34px 1fr;text-align:left}
+.stick{position:sticky;top:-6px;z-index:3}button.cb{border:0;padding:0;text-align:left;box-shadow:0 0 0 1.5px var(--ball)}div.cb[aria-disabled]{opacity:.72}
 /* the whole pyramid always fits the screen: 8 matches side by side get small names, 16 get names that run upwards */
 .n16 .pb span b,.n16 .pb strong+span b{display:none}
 @container (max-width:760px){.pr .pb{font-size:15px;padding:4px 6px 5px;gap:4px}.pr .pb span{padding-top:4px}.apex{padding:5px 10px}.apex b{font-size:19px}.pc{padding-top:11px;padding-bottom:11px}.pc::before,.pr:not(.last) .pc::after{height:11px}
@@ -182,11 +189,11 @@ body:has(.ump) #toast{bottom:auto;top:58px}
 <nav id="nav" aria-label="Sections"></nav>
 <div id="over"></div>
 <div id="toast" role="status"></div>
-<script src="sports.js?v=1798645937"></script>
-<script src="rules.js?v=1798645937"></script>
-<script src="events.js?v=1798645937"></script>
-<script src="config.js?v=1798645937"></script>
-<script src="poster.js?v=1798645937"></script>
-<script src="app.js?v=1798645937"></script>
+<script src="sports.js?v=1798647638"></script>
+<script src="rules.js?v=1798647638"></script>
+<script src="events.js?v=1798647638"></script>
+<script src="config.js?v=1798647638"></script>
+<script src="poster.js?v=1798647638"></script>
+<script src="app.js?v=1798647638"></script>
 </body>
 </html>

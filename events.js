@@ -129,10 +129,10 @@
     // Group order by the ITTF method: match points (win 2, loss 1, not played 0), then among those
     // still level only their own matches count: match points, then ratio of games, then of points.
     function table(docs, g) {
-      const o = order(docs), who = groups[g].map(s => o[s]), res = [];
+      const o = order(docs), sd = seedsOf(docs), who = groups[g].map(s => o[s]), res = [];
       for (const m of MATCHES) if (m.g === g) {
         const d = docs[m.id], w = winner(d); if (!w) continue;
-        const [a, b] = m.seeds.map(s => o[s]), t = [d.sa, d.sb], p = (d.games || []).reduce((x, y) => [x[0] + y[0], x[1] + y[1]], [0, 0]);
+        const [a, b] = sd(m).map(s => o[s]), t = [d.sa, d.sb], p = (d.games || []).reduce((x, y) => [x[0] + y[0], x[1] + y[1]], [0, 0]);
         res.push({ a, b, w, t, p, wo: !!d.wo });
       }
       const sum = (e, list) => list.reduce((x, r) => {
@@ -153,9 +153,47 @@
     }
     const groupDone = (docs, g) => MATCHES.every(m => m.g !== g || winner(docs[m.id]));
 
+    // Where each knockout place is filled from: the normal draw, with the admin's changes (docs.feed) on top.
+    // Round 1 places are seeds, later ones are the matches whose winners go there. A round whose changes do not add up is ignored.
+    const plain = m => m.pos || m.from, ROUNDS = Array.from({ length: R }, (_, r) => Object.values(byId).filter(m => m.ko === r + 1 && !m.third).sort((a, b) => a.i - b.i));
+    function wiring(docs) {
+      const w = {}, feed = docs.feed || {};
+      for (const ms of ROUNDS) {
+        const now = ms.map(m => Array.isArray(feed[m.id]) && feed[m.id].length === 2 ? feed[m.id] : plain(m)), key = l => l.flat().map(String).sort().join();
+        const good = key(now) === key(ms.map(plain)) && ms.every((m, k) => !m.pos || now[k].every(Number.isInteger) && !!m.bye === Math.max(...now[k]) > into);
+        ms.forEach((m, k) => { w[m.id] = good ? now[k] : plain(m); });
+      }
+      return w;
+    }
+    const begun = (docs, id) => !!(docs[id] || {}).status;
+    // A place can change only while its match has not started. With a free first round, the next match must not have started either.
+    function canMove(docs, id, i, w = wiring(docs)) {
+      const m = byId[id]; if (!m || !m.ko || m.third || ROUNDS[m.ko - 1].length < 2 || begun(docs, id)) return false;
+      return !m.bye || w[id][i] <= into && !Object.keys(w).some(k => byId[k].ko === 2 && w[k].includes(id) && begun(docs, k));
+    }
+    // Swaps two places in the same round. Returns the changes to save, or null if that is not allowed.
+    function swapPlaces(docs, [x, i], [y, j]) {
+      const w = wiring(docs); if (x === y || !canMove(docs, x, i, w) || !canMove(docs, y, j, w) || byId[x].ko !== byId[y].ko) return null;
+      const n = {}; for (const k in w) n[k] = w[k].slice(); [n[x][i], n[y][j]] = [n[y][j], n[x][i]];
+      const feed = docs.feed && docs.feed.rounds ? { rounds: docs.feed.rounds } : {}; for (const k in n) if (n[k].join() !== plain(byId[k]).join()) feed[k] = n[k]; return feed;
+    }
+    // Group and round robin matches. In a round robin the admin can swap whole rounds: feed.rounds says which round is played when.
+    const inRound = r => MATCHES.filter(m => m.g !== undefined && m.stage === r);
+    function roundsOf(docs) { const p = (docs.feed || {}).rounds, n = stages.length; return f.type === 'rr' && Array.isArray(p) && p.length === n && stages.every((_, i) => p.includes(i)) ? p : stages.map((_, i) => i); }
+    function seedsOf(docs) { const p = roundsOf(docs); return m => f.type === 'rr' && p[m.stage] !== m.stage ? inRound(p[m.stage])[inRound(m.stage).indexOf(m)].seeds : m.seeds; }
+    // Entrants whose group or round robin matches have begun keep their places.
+    const fixed = docs => { const o = order(docs), sd = seedsOf(docs); return new Set(MATCHES.filter(m => m.seeds && begun(docs, m.id)).flatMap(m => sd(m).map(s => o[s]))); };
+    function swapEntrants(docs, x, y) { const o = order(docs).slice(), no = fixed(docs), i = o.indexOf(x), j = o.indexOf(y); if (!G || i < 0 || j < 0 || i === j || no.has(x) || no.has(y)) return null; [o[i], o[j]] = [y, x]; return o; }
+    const openRound = (docs, r) => f.type === 'rr' && !!stages[r] && inRound(r).every(m => !begun(docs, m.id));
+    function swapRounds(docs, x, y) { if (x === y || !openRound(docs, x) || !openRound(docs, y)) return null; const p = roundsOf(docs).slice(); [p[x], p[y]] = [p[y], p[x]]; return { ...(docs.feed || {}), rounds: p }; }
+    // Whether another draw { order, feed } leaves every started match as it is.
+    function canUse(docs, to) { const a = slots(docs), b = slots({ ...docs, ...to }); return MATCHES.every(m => !begun(docs, m.id) || a[m.id].every((x, i) => x.e === b[m.id][i].e)); }
+    // The rounds from the final down, each match above the two that feed it.
+    function layout(docs) { const w = wiring(docs), rows = R ? [[`k${R}m1`]] : []; for (let r = R; r > 1; r--) rows.push(rows.at(-1).flatMap(id => w[id])); return rows.map(l => l.map(id => byId[id])); }
+
     // Who plays in each match so far, or a label such as "Winner of Semi-final 1".
     function slots(docs) {
-      const o = order(docs), out = {}, all = G > 0 && f.type === 'gko' && groups.every((_, g) => groupDone(docs, g)), tables = all ? groups.map((_, g) => table(docs, g)) : null;
+      const o = order(docs), out = {}, wire = wiring(docs), sd = seedsOf(docs), all = G > 0 && f.type === 'gko' && groups.every((_, g) => groupDone(docs, g)), tables = all ? groups.map((_, g) => table(docs, g)) : null;
       const seed = s => {
         if (s > into) return { bye: true };
         if (f.type === 'ko') return { e: o[s - 1] };
@@ -167,15 +205,15 @@
         const w = winner(docs[id]); if (!w) return { text: (lose ? 'Loser of ' : 'Winner of ') + m.label };
         return out[id][(w === 'a') !== !!lose ? 0 : 1];
       };
-      for (const m of MATCHES) if (m.seeds) out[m.id] = m.seeds.map(s => ({ e: o[s] }));
-      for (const m of first) out[m.id] = m.pos.map(seed);
-      for (const m of MATCHES) if (m.from) out[m.id] = m.from.map(id => via(id, m.third));
+      for (const m of MATCHES) if (m.seeds) out[m.id] = sd(m).map(s => ({ e: o[s] }));
+      for (const m of first) out[m.id] = wire[m.id].map(seed);
+      for (const m of MATCHES) if (m.from) out[m.id] = (wire[m.id] || m.from).map(id => via(id, m.third));
       return out;
     }
     const known = s => !!s && s.every(x => Number.isInteger(x.e));
     const ready = (docs, m) => known(slots(docs)[m.id]);
     // A result cannot change once a match that depends on it has started.
-    const locked = (docs, m) => MATCHES.some(x => (docs[x.id] || {}).status && (m.g !== undefined ? x.ko : (x.from || []).includes(m.id)));
+    const locked = (docs, m) => { const w = wiring(docs); return MATCHES.some(x => (docs[x.id] || {}).status && (m.g !== undefined ? x.ko : (x.from ? w[x.id] || x.from : []).includes(m.id))); };
 
     function standing(docs) {
       const left = MATCHES.filter(m => !winner(docs[m.id])).length, s = { champ: '', top: [], left, played: MATCHES.length - left };
@@ -191,7 +229,7 @@
       if (s.top.length) s.champ = 'e' + s.top[0];
       return s;
     }
-    return { ev: true, f, N, MATCHES, ALL: MATCHES, stages, groups, letter, last: stages.length, people: f.n * size, find: id => MATCHES.find(m => m.id === id), byId, won, canEnd, validFinal, deuce, server, winner, need, tally, validGames, table, groupDone, slots, known, ready, locked, standing, first, rounds: R };
+    return { ev: true, f, N, MATCHES, ALL: MATCHES, stages, groups, letter, last: stages.length, people: f.n * size, find: id => MATCHES.find(m => m.id === id), byId, won, canEnd, validFinal, deuce, server, winner, need, tally, validGames, table, groupDone, slots, known, ready, locked, standing, first, rounds: R, wiring, canMove, swapPlaces, swapEntrants, swapRounds, openRound, fixed, canUse, layout };
   }
 
   Object.assign(Rules, { clean, check, make, TYPES, typeOf, typeName, preset, isEvent, fit, limits, pairUp });

@@ -19,7 +19,8 @@ Chosen when the admin creates a tournament, each with its own options:
 - Singles or doubles groups, then knockout (6 to 32)
 
 In singles and doubles events every match is set from the list of players, and the number of places follows the list. Doubles pairs
-are made at random; the admin or scorers can shuffle them before play, or swap players at any time, and the matches follow. The live page shows
+are made at random; the admin or scorers can shuffle them before play, or swap players at any time, and the matches follow. The admin can change
+the draw on the pyramid, in the groups or between round robin rounds, and the lineups of a team cup; live and finished matches are locked. The live page shows
 the knockout as a pyramid, or a one-screen grid, the table and every match of a round robin. The invite shows the same matches before the start. The red and blue scoreboard is only for the Laver Cup style. Its page and invite show every round as a pyramid under the cup; names stay hidden until the teams are final.
 
 Every type is available for every sport. Each sport starts from its usual or official scoring (`sports.js`). Group order follows

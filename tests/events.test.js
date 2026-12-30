@@ -78,3 +78,40 @@ test('the number of places follows the list, inside the limits', () => {
   for (let c = 1; c <= 64; c++) for (const t of ['gko-s', 'gko-d']) assert.deepEqual(Rules.check(Rules.fit(Rules.preset(t), c)), []);
   assert.deepEqual(Rules.limits(Rules.preset('rr-d')), [6, 24]);
 });
+test('changing the draw: started matches never change, and the event stays whole', () => {
+  let seed = 7; const rnd = n => (seed = seed * 48271 % 2147483647) % n;
+  for (const f of [{ type: 'ko', n: 8 }, { type: 'ko', n: 11, third: true }, { type: 'ko', n: 16 }, { type: 'ko', n: 3 }, { type: 'gko', n: 12, groups: 4, adv: 2 }, { type: 'gko', n: 9, groups: 3, adv: 1 }]) { let swaps = 0; for (let run = 0; run < 25; run++) {
+    const X = Rules.make(f), d = { feed: {} }, met = {}, spots = Object.values(X.byId).filter(m => m.ko && !m.third).flatMap(m => [[m.id, 0], [m.id, 1]]);
+    for (let step = 0; step < 400; step++) {
+      for (let k = 0; k < 4; k++) { const feed = X.swapPlaces(d, spots[rnd(spots.length)], spots[rnd(spots.length)]); if (feed) { assert(X.canUse(d, { feed })); d.feed = feed; swaps++; } }
+      const S = X.slots(d); for (const id in met) assert.deepEqual(S[id].map(x => x.e), met[id]);
+      for (const row of X.layout(d)) { const e = row.flatMap(m => S[m.id]).filter(x => Number.isInteger(x.e)).map(x => x.e); assert.equal(new Set(e).size, e.length); assert.equal(new Set(row).size, row.length); }
+      const open = X.MATCHES.filter(m => !d[m.id] && X.known(S[m.id])); if (!open.length) break;
+      const m = open[rnd(open.length)]; d[m.id] = win(rnd(2) ? 'a' : 'b'); met[m.id] = S[m.id].map(x => x.e); assert.notEqual(met[m.id][0], met[m.id][1]);
+    }
+    assert.equal(X.standing(d).left, 0); for (const m of X.MATCHES) if (m.ko && m.ko < X.rounds) assert(X.locked(d, m)); if (Object.keys(d.feed).length) assert(!X.canUse(d, { feed: {} }));
+  } assert(swaps > 0); }
+});
+test('a saved draw that does not add up is ignored', () => {
+  const X = Rules.make({ type: 'ko', n: 8 }), S = X.slots({});
+  for (const feed of [{ k1m1: [1, 1] }, { k2m1: ['k1m1', 'k1m3'] }, { k1m1: 'x' }, { k3m1: ['k2m1', 'k9m9'] }]) assert.deepEqual(X.slots({ feed }), S);
+  const feed = X.swapPlaces({}, ['k2m1', 1], ['k2m2', 0]); assert.deepEqual(feed, { k2m1: ['k1m1', 'k1m3'], k2m2: ['k1m2', 'k1m4'] });
+  assert.deepEqual(X.layout({ feed }).at(-1).map(m => m.id), ['k1m1', 'k1m3', 'k1m2', 'k1m4']);
+  assert.equal(X.swapPlaces({ k1m1: { status: 'done' } }, ['k1m1', 0], ['k1m2', 0]), null);
+});
+test('groups and round robins: swapping players and rounds keeps every pairing once and started matches as they were', () => {
+  let seed = 11; const rnd = n => (seed = seed * 48271 % 2147483647) % n;
+  for (const f of [{ type: 'rr', n: 4 }, { type: 'rr', n: 7 }, { type: 'gko', n: 13, groups: 4, adv: 2 }]) for (let run = 0; run < 25; run++) {
+    const X = Rules.make(f), d = {}, met = {}; let swaps = 0;
+    const tries = () => { for (let k = 0; k < 5; k++) { const o = X.swapEntrants(d, rnd(f.n), rnd(f.n)); if (o) { d.order = o; swaps++; } const r = X.swapRounds(d, rnd(X.last), rnd(X.last)); if (r) { d.feed = r; swaps++; } } };
+    for (let step = 0; step < 400; step++) {
+      tries(); const S = X.slots(d); for (const id in met) assert.deepEqual(S[id].map(x => x.e), met[id]);
+      const pairs = X.MATCHES.filter(m => m.seeds).map(m => S[m.id].map(x => x.e).sort((a, b) => a - b).join()); assert.equal(new Set(pairs).size, pairs.length);
+      if (f.type === 'rr') X.stages.forEach((_, r) => { const e = X.MATCHES.filter(m => m.stage === r).flatMap(m => S[m.id].map(x => x.e)); assert.equal(new Set(e).size, e.length); });
+      const open = X.MATCHES.filter(m => !d[m.id] && X.known(S[m.id])); if (!open.length) break;
+      const m = open[rnd(open.length)]; d[m.id] = win(rnd(2) ? 'a' : 'b'); met[m.id] = S[m.id].map(x => x.e);
+    }
+    assert(swaps > 0); assert.equal(X.standing(d).left, 0);
+    if (f.type === 'rr') { const T = X.table(d, 0); assert.equal(T.reduce((x, r) => x + r.p, 0), 2 * X.MATCHES.length); assert.equal(X.swapEntrants(d, 0, 1), null); assert.equal(X.swapRounds(d, 0, 1), null); }
+  }
+});

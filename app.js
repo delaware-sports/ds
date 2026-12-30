@@ -708,7 +708,7 @@ const BANNER = p => `<div class="bn"><div class="bn-p"><img src="${p.art}" width
   <div class="bn-s">${p.stats.map(([n, w]) => `<div><b>${n}</b>${esc(w)}</div>`).join('')}</div>
   <div class="bn-t">${p.trophies ? '<img src="trophies.jpg" width="1400" height="1044" alt="" decoding="sync"><div><b>Six trophies</b><p>One team takes them all home</p></div>' : '<div><b>Who takes the cup?</b></div>'}</div>
   <p class="bn-l">Live scores: ${esc(p.link)}</p></div>`;
-const INTRO = x => `${BANNER(x.data)}<div class="wrap intro">${who()}
+const INTRO = x => `${BANNER(x.data)}<div class="wrap intro">${me || practice ? who() : ''}
   ${x.sides ? SIDES() : `${x.pick ? `<section class="pickday"><h2>Teams are picked ${esc(x.pick)}</h2><p>Captains <b>${x.captains.map(esc).join('</b> and <b>')}</b> will choose 1 player at a time to form the teams.</p></section>` : ''}
   ${x.players.length ? `<section><h2>${R.ev && R.f.mode === 'd' ? 'Pairs' : 'Players'}</h2><p>${soFar(x.players.length, R.ev && R.f.mode === 'd' ? 'pair' : 'player')}</p>${roster(x.players, x.captains)}</section>` : ''}`}
   ${R.ev ? EV.chart({ order: matches().order, feed: matches().feed }, R.slots(matches()), true) : cupPyramid(R.standing({}), matches(), true)}

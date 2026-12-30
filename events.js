@@ -36,6 +36,27 @@
     return f.type === 'gko' && Math.floor(f.n / f.groups) < 3 ? [`${f.n} ${f.mode === 'd' ? 'pairs' : 'players'} are too few for ${f.groups} groups. Each group needs at least 3.`] : [];
   }
 
+  // Places for a list of names: how many entries it makes, kept inside what the type allows. No names: the number stays.
+  const sizeOf = f => f.mode === 'd' ? 2 : 1;
+  const limits = f => KINDS[f.type].map(n => n * sizeOf(f));
+  function fit(f, count) {
+    if (!isEvent(f) || !count) return f; const [lo, hi] = KINDS[f.type], n = Math.min(hi, Math.max(lo, Math.ceil(count / sizeOf(f)))), o = { ...f, n };
+    if (f.type === 'gko') o.groups = Math.max(2, Math.min(f.groups, Math.floor(n / 3)));
+    return clean(o);
+  }
+  // Doubles pairs from a list of names, at random. Pairs in `old` whose players are both still listed stay together,
+  // and a player whose partner left gets a new one. Returns the names in order: 1 and 2 are the first pair, and so on.
+  function pairUp(list, old = [], rnd = Math.random) {
+    const mix = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const left = new Set(list), pairs = [];
+    for (let i = 0; i < old.length; i += 2) { const p = [old[i], old[i + 1]].filter(x => left.delete(x)); if (p.length) pairs.push(p); }
+    const rest = mix([...left]);
+    for (const p of pairs) if (p.length < 2 && rest.length) p.push(rest.pop());
+    for (let one; (one = pairs.filter(p => p.length < 2)).length > 1;) { const last = one.at(-1); one[0].push(last[0]); pairs.splice(pairs.indexOf(last), 1); }
+    while (rest.length) pairs.push(rest.splice(-2));
+    return pairs.sort((x, y) => y.length - x.length).flat();          // someone still without a partner comes last
+  }
+
   // Bracket positions for seeds 1..size, so the top seeds can only meet late: 8 -> 1,8,5,4,3,6,7,2.
   function positions(size) { let s = [1]; while (s.length < size) { const n = s.length * 2 + 1; s = s.flatMap((x, i) => i % 2 ? [n - x, x] : [x, n - x]); } return s; }
 
@@ -173,6 +194,6 @@
     return { ev: true, f, N, MATCHES, ALL: MATCHES, stages, groups, letter, last: stages.length, people: f.n * size, find: id => MATCHES.find(m => m.id === id), byId, won, canEnd, validFinal, deuce, server, winner, need, tally, validGames, table, groupDone, slots, known, ready, locked, standing, first, rounds: R };
   }
 
-  Object.assign(Rules, { clean, check, make, TYPES, typeOf, typeName, preset, isEvent });
+  Object.assign(Rules, { clean, check, make, TYPES, typeOf, typeName, preset, isEvent, fit, limits, pairUp });
   if (typeof module !== 'undefined' && module.exports) module.exports = Rules;
 })(this);

@@ -198,7 +198,7 @@ let toastT; function toast(s) { $('toast').textContent = s; clearTimeout(toastT)
 // One match in a singles or doubles event.
 function card2(m, D, S = R.slots(D)) {
   const d = D[m.id] || {}, w = R.winner(d), live = d.status === 'live', s = S[m.id], go2 = R.known(s), t0 = R.tally(d.games);
-  const side = (t, i) => `<div class="side ${t} ${w && w !== t ? 'lost' : ''}"><i></i><span${Number.isInteger(s[i].e) ? '' : ' class="dim"'}>${esc(slotName(s[i]))}</span><span class="num">${w ? d['s' + t] : live ? (m.best > 1 ? `<small>${t0[i]}</small> ` : '') + d['s' + t] : ''}</span></div>`;
+  const side = (t, i) => `<div class="side n ${w && w !== t ? 'lost' : ''}"><span${Number.isInteger(s[i].e) ? '' : ' class="dim"'}>${esc(slotName(s[i]))}</span><span class="num">${w ? d['s' + t] : live ? (m.best > 1 ? `<small>${t0[i]}</small> ` : '') + d['s' + t] : ''}</span></div>`;
   const acts = !canWrite || !go2 ? '' : live ? `<button class="btn main" id="go-${m.id}" data-go="score-${m.id}"${off()}>Keep scoring</button>`
     : w ? `<button class="btn" id="go-${m.id}" data-go="final-${m.id}"${off()}>Fix result</button>`
     : `<button class="btn" id="ln-${m.id}" data-go="final-${m.id}"${off()}>Enter score</button><button class="btn main" id="go-${m.id}" data-act="start" data-m="${m.id}"${off()}>Start match</button>`;
@@ -240,18 +240,46 @@ const listOf = (h, ms, D, S) => ms.length ? `<section><h2>${h}</h2><div class="l
 const closeTo = what => sport().unit === 'point' ? Sports.cap1(what) + ' point' : `One ${sport().unit} from the ${what}`;
 const partsWord = () => Sports.cap1(sport().part) + 's';
 const EV = {
-  tabs: () => [['board', 'Scores'], ['round', 'Matches'], ['players', R.f.type === 'ko' ? 'Bracket' : 'Table'], ['teams', R.f.mode === 'd' ? 'Pairs' : 'Players'], ['rules', 'Rules']],
+  tabs: () => [['board', 'Scores'], ['round', 'Matches'], ...(R.f.type === 'ko' ? [] : [['players', 'Table']]), ['teams', R.f.mode === 'd' ? 'Pairs' : 'Players'], ['rules', 'Rules']],
+  // The knockout as a pyramid: the winner on top, the final below, and the first round along the bottom.
+  pyramid(D, S) {
+    if (!R.rounds) return '';
+    const s = R.standing(D), base = 2 ** (R.rounds - 1), two = R.f.mode === 'd';
+    const nm = x => x.bye ? '' : Number.isInteger(x.e) ? (two ? entrant(x.e).split(' & ').map(esc).join('<br>') : esc(entrant(x.e))) : /Group/.test(x.text) ? x.text.replace(/^(\w+) of (Group \w)$/, (_, p, g) => g + (p === 'Second' ? ' second' : ' winner')) : 'To be decided';
+    const box = m => {
+      const d = D[m.id] || {}, w = R.winner(d), live = d.status === 'live', t0 = R.tally(d.games), go = `href="#round-${m.stage + 1}"`;
+      if (m.bye) return `<a class="pb bye" ${go}><small>No match</small>${S[m.id].filter(x => !x.bye).map(x => `<span>${nm(x)}</span>`).join('')}<em>Goes through</em></a>`;
+      return `<a class="pb${live ? ' on' : ''}" ${go}><small>${live ? 'Live now' : /match/.test(m.label) ? 'Match ' + (m.i + 1) : title(m)}</small>${S[m.id].map((x, i) => { const t = 'ab'[i]; return `<span class="${w === t ? 'won' : w ? 'out' : ''}${Number.isInteger(x.e) ? '' : ' tbd'}"><u>${nm(x)}</u><b>${w ? d['s' + t] : live ? (m.best > 1 ? t0[i] : d['s' + t]) : ''}</b></span>`; }).join('')}</a>`;
+    };
+    const rows = Array.from({ length: R.rounds }, (_, k) => R.rounds - k).map(r => { const ms = (r === 1 ? R.first : R.MATCHES.filter(m => m.ko === r && !m.third)).slice().sort((x, y) => x.i - y.i);
+      return `<div class="pr${r === 1 ? ' last' : ''}">${ms.map(m => `<div class="pc">${box(m)}</div>`).join('')}</div>`; }).join('');
+    const third = R.byId.k3rd;
+    return `<section class="pyr"><h2>${s.champ ? 'How it was won' : 'Road to the final'}</h2><div class="pyr-x" id="pyr"><div style="min-width:${base * 92}px"><div class="apex${s.champ ? ' won' : ''}"><small>${s.champ ? 'Champion' + (two ? 's' : '') : 'Winner'}</small><b>${s.champ ? esc(entrant(s.top[0])) : 'To be decided'}</b></div>${rows}</div></div>
+    ${base > 4 ? '<p class="swipe">Swipe sideways to see every match.</p>' : ''}${third ? `<div class="p3">${box(third)}</div>` : ''}</section>`;
+  },
+  // Everyone against everyone: each match as one line.
+  ties(ms, D, S) {
+    return `<div class="ties">${ms.map(m => { const d = D[m.id] || {}, w = R.winner(d), live = d.status === 'live', t0 = R.tally(d.games), n = i => w || m.best === 1 ? d['s' + 'ab'[i]] : t0[i];
+      return `<a class="tie${live ? ' on' : ''}" href="#round-${m.stage + 1}"><span class="${w === 'a' ? 'won' : w ? 'out' : ''}">${esc(slotName(S[m.id][0]))}</span><b>${w || live ? n(0) + '–' + n(1) : 'v'}</b><span class="${w === 'b' ? 'won' : w ? 'out' : ''}">${esc(slotName(S[m.id][1]))}</span></a>`; }).join('')}</div>`;
+  },
+  table(D, g) {
+    const done = R.groupDone(D, g);
+    return `<table><thead><tr><th>${R.f.mode === 'd' ? 'Pair' : 'Player'}</th><th>Won–lost</th><th>${R.f.best > 1 ? partsWord() : 'Matches'}</th><th>Match points</th></tr></thead><tbody>${R.table(D, g).map((x, i) => `<tr${R.f.type === 'gko' && done && i < R.f.adv ? ' class="thru"' : ''}><td>${i + 1}. ${esc(entrant(x.e))}</td><td>${x.w}–${x.l}</td><td>${x.gw}–${x.gl}</td><td><b>${x.mp}</b></td></tr>`).join('')}</tbody></table>`;
+  },
+  // The match tie-ups for this type of tournament.
+  chart(D, S) {
+    if (R.f.type === 'ko') return EV.pyramid(D, S);
+    if (R.f.type === 'rr') return `<section><h2>Table</h2>${EV.table(D, 0)}</section><section><h2>All matches</h2><div class="rrs">${R.stages.map((x, r) => { const ms = R.MATCHES.filter(m => m.stage === r), out = R.N.find(s => !ms.some(m => m.seeds.includes(s))), o = matches().order; return `<div><h3>${x}</h3>${EV.ties(ms, D, S)}${out === undefined ? '' : `<p class="dim">Sits out: ${esc(entrant(Array.isArray(o) && o.length === R.f.n ? o[out] : out))}</p>`}</div>`; }).join('')}</div></section>`;
+    const groups = `<section><h2>Groups</h2><div class="rrs">${R.groups.map((_, g) => `<div><h3>Group ${R.letter(g)}</h3>${EV.table(D, g)}${EV.ties(R.MATCHES.filter(m => m.g === g), D, S)}</div>`).join('')}</div></section>`;
+    return R.groups.every((_, g) => R.groupDone(D, g)) ? EV.pyramid(D, S) + groups : groups + EV.pyramid(D, S);
+  },
   board(D) {
-    const c = cup(), s = R.standing(D), S = R.slots(D), live = R.MATCHES.filter(m => (D[m.id] || {}).status === 'live'), l = live[0], d = l && D[l.id];
+    const c = cup(), s = R.standing(D), S = R.slots(D), live = R.MATCHES.filter(m => (D[m.id] || {}).status === 'live');
     const next = R.MATCHES.filter(m => !(D[m.id] || {}).status && R.known(S[m.id])).slice(0, 4), done = R.MATCHES.filter(m => R.winner(D[m.id])).sort((x, y) => (D[y.id].at || 0) - (D[x.id].at || 0)).slice(0, 4);
-    const [a, b] = s.champ ? [[entrant(s.top[0]), '1st'], [entrant(s.top[1]), '2nd']] : l ? ['a', 'b'].map((t, i) => [entrant(d[t][0]), d['s' + t], l.best > 1 ? partsWord() + ' ' + R.tally(d.games)[i] : ''])
-      : s.played ? [['Played', s.played], ['To play', s.left]] : [[R.f.mode === 'd' ? 'Pairs' : 'Players', R.f.n], ['Matches', R.MATCHES.length]];
-    const say = late && !ready() ? 'Live scores cannot be reached yet. Still trying.' : !ready() ? 'Loading the live scores' : s.champ ? esc(entrant(s.top[0])) + (R.f.mode === 'd' ? ' win ' : ' wins ') + esc(label(c)) : l ? 'Live: ' + esc(title(l)) + (live.length > 1 ? ', and ' + (live.length - 1) + ' more' : '')
-      : !s.played && ahead(c) && until(c.start) ? esc(day(c.start) + ', ' + clock(c.start)) + '<br>Starts ' + until(c.start) : s.played ? pl(s.left, 'match') + ' to go' : esc(formatLine(R));
-    const half = (x, t) => `<section class="half ${t}"><h2>${esc(x[0])}</h2><div class="num">${x[1]}</div>${x[2] ? `<b>${x[2]}</b>` : ''}</section>`;
-    return `<div class="table ev">${half(a, 'a')}${half(b, 'b')}<div class="net"></div>${bitsOf(s.champ)}<h1>${esc(label(c))}</h1><p class="say ${s.champ ? 'win' : ''}">${say}</p></div>
-    <div class="wrap">${who()}${s.top[2] !== undefined ? `<p><b>Third place:</b> ${esc(entrant(s.top[2]))}</p>` : ''}${listOf('On the tables', live, D, S)}
-    <section class="race"><div role="img" aria-label="${s.played} of ${R.MATCHES.length} matches played"><i class="a" style="width:${s.played / R.MATCHES.length * 100}%;border-radius:4px"></i></div><p class="dim">${s.played} of ${pl(R.MATCHES.length, 'match')} played. ${esc(formatLine(R))}</p></section>
+    const say = late && !ready() ? 'Live scores cannot be reached yet. Still trying.' : !ready() ? 'Loading the live scores' : s.champ ? esc(entrant(s.top[0])) + (R.f.mode === 'd' ? ' win ' : ' wins ') + esc(label(c)) : live.length ? pl(live.length, 'match') + ' being played now'
+      : !s.played && ahead(c) && until(c.start) ? esc(day(c.start) + ', ' + clock(c.start)) + '. Starts ' + until(c.start) : s.played ? pl(s.left, 'match') + ' to go' : 'Ready for the first match';
+    return `<header class="top2">${bitsOf(s.champ)}<div><h1>${esc(label(c))}</h1><p>${esc(kindOf(R.f))}</p><p class="now ${s.champ ? 'win' : ''}">${say}</p><div class="prog" role="img" aria-label="${s.played} of ${R.MATCHES.length} matches played"><i style="width:${s.played / R.MATCHES.length * 100}%"></i></div><small>${s.played} of ${pl(R.MATCHES.length, 'match')} played</small></div></header>
+    <div class="wrap">${who()}${s.top[2] !== undefined ? `<p><b>Second:</b> ${esc(entrant(s.top[1]))}<br><b>Third:</b> ${esc(entrant(s.top[2]))}</p>` : ''}${listOf('Playing now', live, D, S)}${EV.chart(D, S)}
     ${ready() ? listOf('Up next', next, D, S) : ''}${listOf('Latest results', done, D, S)}</div>${FOOT(s.champ ? '' : save8(c))}`;
   },
   round(D, n) {
@@ -263,17 +291,15 @@ const EV = {
   },
   players(D) {
     const S = R.slots(D);
-    const table = g => { const done = R.groupDone(D, g); return `<section>${R.f.type === 'gko' ? `<h3>Group ${R.letter(g)}</h3>` : ''}<table><thead><tr><th>${R.f.mode === 'd' ? 'Pair' : 'Player'}</th><th>Won–lost</th><th>${R.f.best > 1 ? partsWord() : 'Matches'}</th><th>Match points</th></tr></thead><tbody>${R.table(D, g).map((x, i) => `<tr${R.f.type === 'gko' && done && i < R.f.adv ? ' class="thru"' : ''}><td>${i + 1}. ${esc(entrant(x.e))}</td><td>${x.w}–${x.l}</td><td>${x.gw}–${x.gl}</td><td><b>${x.mp}</b></td></tr>`).join('')}</tbody></table></section>`; };
-    const box = m => { const d = D[m.id] || {}, w = R.winner(d); return `<a class="bm ${d.status === 'live' ? 'live' : ''}" href="#round-${m.stage + 1}"><small>${title(m)}</small>${S[m.id].map((x, i) => { const t = 'ab'[i]; return `<span class="${w === t ? 'won' : ''}${Number.isInteger(x.e) ? '' : ' dim'}">${x.bye ? 'Bye' : esc(slotName(x))}<b>${w ? d['s' + t] : ''}</b></span>`; }).join('')}</a>`; };
-    const cols = R.rounds ? R.stages.slice(-R.rounds).map((x, i) => `<div class="col"><h3>${x}</h3>${(i ? [] : R.first.filter(m => m.bye)).concat(R.MATCHES.filter(m => m.ko === i + 1)).sort((x, y) => (x.third ? 99 : x.i) - (y.third ? 99 : y.i)).map(box).join('')}</div>`).join('') : '';
-    return `<div class="wrap" style="gap:26px"><div><h2>${R.f.type === 'ko' ? 'Bracket' : R.f.type === 'rr' ? 'Table' : 'Groups and bracket'}</h2>${R.groups.length ? `<p class="dim">A win is 2 match points, a played loss 1. Ties are settled by the matches between those level: match points, then ${sport().part}s, then ${sport().unit}s.${R.f.type === 'gko' ? ` The top ${R.f.adv === 1 ? 'one goes' : R.f.adv + ' go'} through from each group.` : ''}</p>` : ''}</div>${R.groups.map((_, g) => table(g)).join('')}${cols ? `<div class="bracket">${cols}</div>` : ''}</div>`;
+    return `<div class="wrap" style="gap:26px"><div><h2>${R.f.type === 'ko' ? 'Bracket' : R.f.type === 'rr' ? 'Table' : 'Groups and bracket'}</h2>${R.groups.length ? `<p class="dim">A win is 2 match points, a played loss 1. Ties are settled by the matches between those level: match points, then ${sport().part}s, then ${sport().unit}s.${R.f.type === 'gko' ? ` The top ${R.f.adv === 1 ? 'one goes' : R.f.adv + ' go'} through from each group.` : ''}</p>` : ''}</div>${R.groups.map((_, g) => `<section>${R.f.type === 'gko' ? `<h3>Group ${R.letter(g)}</h3>` : ''}${EV.table(D, g)}</section>`).join('')}${EV.pyramid(D, S)}</div>`;
   },
   teams() {
-    const x = team('a'), p = x.players || [], two = R.f.mode === 'd', on = canWrite && ready(), lock = started(id()), shuffled = R.slots && (matches().order || []).length === R.f.n;
-    const box = (i, text) => `<input id="p-a${i}" data-team="a" data-i="${i}" maxlength="24" autocomplete="off" aria-label="${text}" placeholder="${text.replace(/^Pair \d+, first p/, 'P').replace(/^Pair \d+, second p/, 'Partner p').replace('Partner player', 'Partner')}" value="${esc(p[i] || '')}"${on ? '' : ' disabled'}>`;
-    return `<div class="wrap"><div><h2>${two ? 'Pairs' : 'Players'}</h2><p class="dim">${two ? R.f.n + ' pairs, ' + R.people + ' players.' : R.f.n + ' players.'}${on ? ' Names save when you leave the box and update everywhere.' : ''}</p></div>
+    const x = team('a'), p = x.players || [], two = R.f.mode === 'd', on = canWrite && ready(), lock = started(id()), names = p.slice(0, R.people).filter(Boolean), shuffled = R.slots && (matches().order || []).length === R.f.n;
+    const box = (i, text) => `<input id="p-a${i}" data-team="a" data-i="${i}" maxlength="24" autocomplete="off" list="evpool" aria-label="${text}" placeholder="${text.replace(/^Pair \d+, first p/, 'P').replace(/^Pair \d+, second p/, 'Partner p').replace('Partner player', 'Partner')}" value="${esc(p[i] || '')}"${on ? '' : ' disabled'}>`;
+    return `<div class="wrap"><div><h2>${two ? 'Pairs' : 'Players'}</h2><p class="dim">${two ? R.f.n + ' pairs, ' + R.people + ' players.' : R.f.n + ' players.'}${on ? ' Names save when you leave the box, and every match updates.' + (two ? ' To swap two players, type one’s name in the other’s box.' : '') : ''}</p></div>${suggest('evpool', names, [])}
+    ${two && on && !lock && names.length > 2 ? `<div class="row"><button class="btn main" id="mix" data-act="mixpairs">${armed === 'mix' ? 'Tap again for new pairs' : 'Shuffle the pairs'}</button></div>` : ''}
     ${admin() && on ? `<div class="row"><button class="btn" id="cl" data-act="links" data-id="${id()}">Scorer code</button></div>` : ''}
-    <section class="team b entry">${R.N.map(e => `<div><b>${e + 1}</b>${two ? box(2 * e, `Pair ${e + 1}, first player`) + box(2 * e + 1, `Pair ${e + 1}, second player`) : box(e, 'Player ' + (e + 1))}</div>`).join('')}</section>
+    <section class="entry form">${R.N.map(e => `<div><b>${e + 1}</b>${two ? box(2 * e, `Pair ${e + 1}, first player`) + box(2 * e + 1, `Pair ${e + 1}, second player`) : box(e, 'Player ' + (e + 1))}</div>`).join('')}</section>
     <section><h3>The draw</h3><p>${shuffled ? 'Drawn at random.' : 'Uses the order above as the seeding: number 1 is the strongest, and the top names are kept apart.'}</p>${on ? lock ? '<p class="dim">Play has started, so the draw is fixed.</p>' : `<div class="row" style="margin-top:10px"><button class="btn" id="shuf" data-act="shuffle">${shuffled ? 'Draw again' : 'Random draw'}</button>${shuffled ? '<button class="btn" id="seeds" data-act="seeding">Use the seeding</button>' : ''}</div>` : ''}</section></div>`;
   },
   rules() {
@@ -403,6 +429,9 @@ let P = null;   // { id, list, a, b }
 const poolOf = k => (cup(k).pool || []).length ? cup(k).pool : ((SB.intro || {})[k] || {}).players || [];
 const readNames = text => { const seen = new Set(); return text.split(/[\n,;]+/).map(x => x.replace(/^[\s*•\-–]*(\d+\s*[.):\-]?\s*)?/, '').replace(/[\s*]+$/, '').slice(0, 24).trim()).filter(x => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase())); };
 const countText = (n, max) => `${pl(n, 'name')}. This tournament has places for ${max}.${n > max ? ` That is ${n - max} too many.` : ''}`;
+// What a list of names makes in a singles or doubles event.
+const evCount = (f, n) => { const two = f.mode === 'd', [lo, hi] = Rules.limits(f); if (!n) return `No names yet. The matches show ${two ? 'pair' : 'player'} numbers until you add them.`;
+  return n > hi ? `${pl(n, 'name')}. This type takes ${hi} players at most.` : n < lo ? `${pl(n, 'name')}. This type needs at least ${lo} players.` : two ? `${pl(n, 'name')}, ${pl(Math.ceil(n / 2), 'pair')}.${n % 2 ? ' One player still needs a partner.' : ''}` : pl(n, 'player') + '.'; };
 const suggest = (id, p, used) => `<datalist id="${id}">${p.filter(x => !used.includes(x)).map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
 const poolList = () => suggest('pool', poolOf(id()), ['a', 'b'].flatMap(t => team(t).players || []));
 const formPool = () => suggest('fpool', readNames(F.pool), ['a', 'b'].flatMap(t => F.t[t].players));
@@ -424,15 +453,20 @@ function dividePool(fresh) {       // fills the boxes in place, so a tap on Save
 const POOLBOX = () => `<div><h3>Players</h3><p class="dim">Add everyone first, one name per line, or paste the list from WhatsApp. Numbers in front are removed.${handPicked(F.id) ? ' The captains pick the teams for this one, so players are divided only if you tap Shuffle below.' : ' The players are then divided between the two teams at random, and you can change anyone.'}</p></div><label>Player names<textarea id="f-pool" rows="8" autocomplete="off" spellcheck="false"${F.final ? ' disabled' : ''}>${esc(F.pool)}</textarea></label><p class="sum" id="f-pool-n">${countText(readNames(F.pool).length, 2 * F.f.n)}</p>${formPool()}`;
 function NAMES() {
   const X = rulesOf(P.id), max = X.ev ? X.people : 2 * X.f.n, two = X.ev && X.f.mode === 'd';
-  return `<div class="sheet" role="dialog" aria-label="Players"><form id="setnames" class="form"><div><h2>Players</h2><p>${esc(label(cup(P.id)))}. One name per line, or paste the list from WhatsApp. Numbers in front are removed.${two ? ' Every two names make a pair.' : X.ev ? ' The first name is the top seed.' : ''}</p></div>
-  <label>Player names<textarea id="nm" rows="12" autocomplete="off" spellcheck="false"${isFinal(P.id) ? ' disabled' : ''}>${esc(P.list)}</textarea></label><p class="sum" id="nm-n">${isFinal(P.id) ? 'The teams are final. To change players, unfinalize the teams in Admin first.' : countText(readNames(P.list).length, max)}</p>
+  return `<div class="sheet" role="dialog" aria-label="Players"><form id="setnames" class="form"><div><h2>Players</h2><p>${esc(label(cup(P.id)))}. One name per line, or paste the list from WhatsApp. Numbers in front are removed.${two ? ' Pairs are made at random and the matches are set from them. You can change any pair later.' : X.ev ? ' The first name is the top seed.' : ''}</p></div>
+  <label>Player names<textarea id="nm" rows="12" autocomplete="off" spellcheck="false"${isFinal(P.id) ? ' disabled' : ''}>${esc(P.list)}</textarea></label><p class="sum" id="nm-n">${isFinal(P.id) ? 'The teams are final. To change players, unfinalize the teams in Admin first.' : X.ev ? evCount(X.f, readNames(P.list).length) : countText(readNames(P.list).length, max)}</p>
   ${X.ev ? '' : `<div class="grid">${['a', 'b'].map(t => `<label>Team ${COLOR[t]} name<input id="nm-${t}" maxlength="24" autocomplete="off" placeholder="Team ${COLOR[t]}" value="${esc(P[t])}"></label>`).join('')}</div><p class="dim">The names show on the public page, and are suggested when the teams are filled in.${handPicked(P.id) ? ' The captains pick the teams for this one.' : ' New players are put in a team at random, and you or the captains can move anyone later.'} Team names can be changed any time, tournament day included.</p>`}
   <div class="row"><button class="btn main" id="savenames">Save</button><button type="button" class="btn" id="back" data-go="back">Cancel</button></div></form></div>`;
 }
 function saveNames() {
-  const k = P.id, X = rulesOf(k), list = readNames($('nm').value), max = X.people; let divided = false;
+  const k = P.id, X = rulesOf(k), list = readNames($('nm').value), max = X.people; let divided = false, pairsMade = false;
   if (started(k)) return toast('Play has started. Change names in Teams instead.');
-  if (X.ev) { if (list.length > max) return toast(countText(list.length, max)); save('c/' + k + '/teams/a', { ...(doc('c/' + k + '/teams/a') || {}), name: '', players: Array.from({ length: max }, (_, i) => list[i] || '') }); }
+  if (X.ev) {
+    if (list.length > Rules.limits(X.f)[1]) return toast(evCount(X.f, list.length));
+    const f = Rules.fit(X.f, list.length), old = doc('c/' + k + '/teams/a') || {}, p = f.mode === 'd' ? Rules.pairUp(list, old.players || []) : list, max2 = Rules.make(f).people;
+    if (f.n !== X.f.n) save('cups/' + k, { ...cup(k), format: f });
+    save('c/' + k + '/teams/a', { ...old, name: '', players: Array.from({ length: max2 }, (_, i) => p[i] || ''), order: f.n === X.f.n && old.order || [] }); pairsMade = f.mode === 'd' && list.length > 0;
+  }
   else {
     if (list.length > 40) return toast('The list can hold 40 names.');
     const changed = !isFinal(k) && JSON.stringify(list) !== JSON.stringify(cup(k).pool || []), T = {}; const before = cup(k).pool || []; if (changed) save('cups/' + k, { ...cup(k), pool: list });
@@ -441,7 +475,7 @@ function saveNames() {
     if (changed && list.length && !handPicked(k)) { splitTeams(list, X.f.n, T, false, before); divided = true; }
     if (JSON.stringify([T.a, T.b]) !== was) for (const t of ['a', 'b']) save('c/' + k + '/teams/' + t, T[t]);
   }
-  P = null; if (document.activeElement) document.activeElement.blur(); toast(divided ? 'Saved, and the players are divided between the teams. Change anyone in Edit or Teams.' : 'Saved.'); go('admin');
+  P = null; if (document.activeElement) document.activeElement.blur(); toast(pairsMade ? 'Saved. The pairs and matches are ready. Change any pair in Edit or Pairs.' : divided ? 'Saved, and the players are divided between the teams. Change anyone in Edit or Teams.' : 'Saved.'); go('admin');
 }
 
 /* ---------- the tournament form: F holds what is typed until Save ---------- */
@@ -458,9 +492,17 @@ const entryOf = k => { const p = k && Rules.isEvent(cup(k).format) ? (doc('c/' +
 const teamDoc = x => ({ name: x.name.trim(), players: x.players.map(p => p.trim()), cap: x.cap, vice: x.vice });
 function fixLeads() { if (Rules.isEvent(F.f)) return; for (const t of ['a', 'b']) { const x = F.t[t], n = F.f.n; if (x.cap >= n) x.cap = x.vice === 0 ? 1 : 0; if (x.vice >= n || x.vice === x.cap) x.vice = x.cap === 0 ? 1 : 0; } }
 const ENTRY = () => {
-  const two = F.f.mode === 'd', box = (i, text) => `<input id="e-${i}" data-f="entry" data-i="${i}" maxlength="24" autocomplete="off" aria-label="${text}" placeholder="${text.replace(/^Pair \d+, first p/, 'P').replace(/^Pair \d+, second p/, 'Partner p').replace('Partner player', 'Partner')}" value="${esc(F.e[i])}">`;
-  return `<div><h3>${two ? 'Pairs' : 'Players'}</h3><p class="dim">You can leave these empty and add names later. Number 1 is the top seed; you can also make a random draw.</p></div><div class="entry">${upTo(0, F.f.n - 1).map(e => `<div><b>${e + 1}</b>${two ? box(2 * e, `Pair ${e + 1}, first player`) + box(2 * e + 1, `Pair ${e + 1}, second player`) : box(e, 'Player ' + (e + 1))}</div>`).join('')}</div>`;
+  const two = F.f.mode === 'd', list = readNames(F.pool), box = (i, text) => `<input id="e-${i}" data-f="entry" data-i="${i}" maxlength="24" autocomplete="off" list="epool" aria-label="${text}" placeholder="${text.replace(/^Pair \d+, first p/, 'P').replace(/^Pair \d+, second p/, 'Partner p').replace('Partner player', 'Partner')}" value="${esc(F.e[i])}">`;
+  return `<div><h3>Players</h3><p class="dim">${F.lock ? 'Play has started, so players can only be renamed or swapped below. Results stay with the ' + (two ? 'pair' : 'player') + ' number.' : `One name per line, or paste the list from WhatsApp. You can also add names later. ${two ? 'Pairs are made at random and every match is set from them.' : 'Every match is set from the list, with the first name as the top seed. A random draw is in the Players tab.'}`}</p></div>${F.lock ? '' : `<label>Player names<textarea id="f-pool" rows="8" autocomplete="off" spellcheck="false">${esc(F.pool)}</textarea></label><p class="sum" id="f-pool-n">${evCount(F.f, list.length)}</p>`}
+  <div id="entries" class="ents">  ${two ? `<div><h3>Pairs</h3><p class="dim">To swap two players, type one’s name in the other’s box.</p></div>${F.lock || list.length < 3 ? '' : '<div class="row"><button class="btn" id="shuf" data-act="split">Shuffle the pairs</button></div>'}` : ''}${suggest('epool', list, [])}<div class="entry" id="entry">${upTo(0, F.f.n - 1).map(e => `<div><b>${e + 1}</b>${two ? box(2 * e, `Pair ${e + 1}, first player`) + box(2 * e + 1, `Pair ${e + 1}, second player`) : box(e, 'Player ' + (e + 1))}</div>`).join('')}</div></div>`;
 };
+// Turns the typed list into entries: the number of places follows the names, and doubles pairs are made at random.
+function relist(fresh) {
+  if (F.lock || !Rules.isEvent(F.f)) return; const list = readNames(F.pool); F.f = Rules.fit(F.f, list.length);
+  const p = F.f.mode === 'd' ? Rules.pairUp(list, fresh ? [] : F.e) : list; F.e = upTo(0, 63).map(i => p[i] || '');
+}
+// Puts a name in place i. If that player is already somewhere else, the two change places.
+function placeName(p, i, v) { const j = v ? p.findIndex((x, k) => k !== i && x && x.toLowerCase() === v.toLowerCase()) : -1; if (j >= 0) p[j] = p[i]; p[i] = v; return j; }
 const formLink = () => 'Link: ' + (location.host + location.pathname).replace(/\/$/, '') + '/#' + slug({ name: F.name.trim(), year: F.year });
 // Scoring choices that fit the sport.
 const SCORING = (f, dis) => { const x = sport(f);
@@ -552,7 +594,9 @@ function paint(id, html) {
   const f = document.activeElement, box = $(id);
   if (f && (/INPUT|TEXTAREA/.test(f.tagName) || (f.tagName === 'SELECT' && !force)) && box.contains(f) && shown[id]) return;   // never rebuild a box being typed in
   const keep = f && box.contains(f) && f.id, y = box.firstElementChild && box.firstElementChild.scrollTop;
+  const was = $('pyr') && box.contains($('pyr')) ? $('pyr').scrollLeft : -1;
   box.innerHTML = html; shown[id] = html;
+  if (id === 'view' && $('pyr')) $('pyr').scrollLeft = was >= 0 ? was : ($('pyr').scrollWidth - $('pyr').clientWidth) / 2;     // the final starts in the middle
   if (keep && $(keep)) $(keep).focus({ preventScroll: true });
   if (y && box.firstElementChild) box.firstElementChild.scrollTop = y;
 }
@@ -573,7 +617,7 @@ const BANNER = p => `<div class="bn"><div class="bn-p"><img src="${p.art}" width
   <p class="bn-l">Live scores: ${esc(p.link)}</p></div>`;
 const INTRO = x => `${BANNER(x.data)}<div class="wrap intro">${me || practice ? who() : ''}
   ${x.sides ? SIDES(x.captains) : `${x.pick ? `<section class="pickday"><h2>Teams are picked ${esc(x.pick)}</h2><p>Captains <b>${x.captains.map(esc).join('</b> and <b>')}</b> will choose 1 player at a time to form the teams.</p></section>` : ''}
-  ${x.players.length ? `<section><h2>Players</h2><p>${x.players.length} confirmed.</p>${roster(x.players, x.captains)}</section>` : ''}`}
+  ${x.players.length ? `<section><h2>${R.ev && R.f.mode === 'd' ? 'Pairs' : 'Players'}</h2><p>${x.players.length} confirmed.</p>${roster(x.players, x.captains)}</section>` : ''}`}
   <section><h2>${R.ev ? 'The format' : 'Points and how to win'}</h2>${R.ev ? `<p>${esc(formatLine(R))}</p><ul>${Sports.lines(R.f, R.f.best, R.f.bestF).filter(Boolean).map(l => `<li>${l}</li>`).join('')}</ul>` : `<p class="gist">${gist(R)}</p>${howPoints()}`}</section>
   ${x.save || ''}${me || practice || !ready() ? '' : `<p><button class="btn" id="in" data-go="signin">${R.ev ? 'Scorer' : 'Captain'} sign in</button></p>`}${x.more ? '<p><a class="btn" href="#cups">All tournaments</a></p>' : ''}</div>`;
 // The invite page of any tournament. It uses what is saved in Admin, so a new date, time or venue shows everywhere.
@@ -654,7 +698,11 @@ const ACT = {
   reopen2(m, d) { if (R.locked(matches(), m)) return; const [sa, sb] = d.games.at(-1); put(at('matches/' + m.id), { ...d, games: d.games.slice(0, -1), sa, sb, log: sa > sb ? 'a' : 'b', status: 'live' }); go('score-' + m.id); },
   clear2(m) { if (!R.locked(matches(), m) && twice('clear')) { put(at('matches/' + m.id), {}); go(lastTab); } },
   walkover(m, d, e) { const D = matches(), s = R.slots(D)[m.id]; if (R.locked(D, m) || !R.known(s) || !twice('wo' + e.t)) return; const n = R.need(m); put(at('matches/' + m.id), { a: [s[0].e], b: [s[1].e], games: [], wo: true, sa: e.t === 'a' ? n : 0, sb: e.t === 'b' ? n : 0, status: 'done', at: Date.now() }); go(lastTab); },
-  shuffle() { if (started(id())) return; const o = R.N.slice(); for (let i = o.length - 1; i > 0; i--) { const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [o[i], o[j]] = [o[j], o[i]]; } put(at('teams/a'), { ...team('a'), order: o }); toast('The draw is made. See it in ' + (R.f.type === 'ko' ? 'Bracket' : 'Matches') + '.'); },
+  shuffle() { if (started(id())) return; const o = R.N.slice(); for (let i = o.length - 1; i > 0; i--) { const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [o[i], o[j]] = [o[j], o[i]]; } put(at('teams/a'), { ...team('a'), order: o }); toast('The draw is made. See it in Scores.'); },
+  mixpairs() {          // new random pairs from the same players; every match follows
+    if (started(id()) || !twice('mix')) return; const x = team('a'), list = (x.players || []).slice(0, R.people).filter(Boolean), p = Rules.pairUp(list);
+    put(at('teams/a'), { ...x, players: Array.from({ length: R.people }, (_, i) => p[i] || '') }); toast('New pairs are made, and the matches follow them.');
+  },
   seeding() { if (!started(id())) put(at('teams/a'), { ...team('a'), order: [] }); },
   point(m, d, e) { if (d.status !== 'live' || R.won(d.sa, d.sb)) return; const k = 's' + e.t;
     if (R.ev && m.best > 1 && sport().half) { const t = R.tally(d.games), half = sport().half(R.f.to); if (t[0] === t[1] && t[0] === R.need(m) - 1 && d[k] + 1 === half && d[e.t === 'a' ? 'sb' : 'sa'] < half) { flip = !flip; toast('Change ends.'); } } put(at('matches/' + m.id), { ...d, [k]: d[k] + 1, log: (d.log || '') + e.t }); if (navigator.vibrate) try { navigator.vibrate(20); } catch {} },
@@ -692,7 +740,7 @@ const ACT = {
     save('cups/' + k, c); toast(c.on ? 'Started. Everyone now sees the live scores.' : 'Not started. Everyone sees the banner again.');
   },
   async copyinvite(m, d, e) { try { await copy(inviteLink(e.id)); toast('Invite link copied.'); } catch { toast(inviteLink(e.id)); } },
-  split() { if (!readNames(F.pool).length) return toast('Add the players first.'); dividePool(true); toast('Teams shuffled. Change anyone below, then save.'); },
+  split() { if (!readNames(F.pool).length) return toast('Add the players first.'); if (Rules.isEvent(F.f)) { relist(true); draw(); return toast('Pairs shuffled. Change anyone below, then save.'); } dividePool(true); toast('Teams shuffled. Change anyone below, then save.'); },
   names(m, d, e) { const k = e.id, ev = rulesOf(k).ev, x = t => doc('c/' + k + '/teams/' + t) || {}; P = { id: k, list: (ev ? (x('a').players || []).filter(Boolean) : poolOf(k)).join('\n'), a: x('a').name || '', b: x('b').name || '' }; go('names'); },
   links(m, d, e) { L = { id: e.id, code: '' }; go('links'); loadCode(); },
   async copycode(m, d, e) { try { await copy(e.text); toast('Copied. Send it privately.'); } catch { toast('Could not copy. Use the WhatsApp button instead.'); } },
@@ -713,12 +761,12 @@ const ACT = {
 
   newcup() {
     const all = Object.values(cups()), k = liveId(), X = rulesOf(k), y = all.length ? Math.max(...all.map(c => +c.year || 0)) + 1 : new Date(Date.now() + 45 * 864e5).getFullYear();
-    view = null; F = { id: '', name: sport(cup(k).format).event, year: y, date: '', time: '', hours: 4, place: cup(k).place || '', note: '', f: Rules.clean(cup(k).format), pool: '', t: teamsOf(k), e: entryOf(k), live: !k || X.standing(matches(k, X)).champ ? 1 : 0, first: !k, code: newCode() }; go('settings1');
+    view = null; F = { id: '', name: sport(cup(k).format).event, year: y, date: '', time: '', hours: 4, place: cup(k).place || '', note: '', f: Rules.clean(cup(k).format), pool: entryOf(k).filter(Boolean).join('\n'), t: teamsOf(k), e: entryOf(k), live: !k || X.standing(matches(k, X)).champ ? 1 : 0, first: !k, code: newCode() }; relist(true); go('settings1');
     if (k && !practice) { const f = F; api('rpc/ds_codes', { p_token: me.token, p_cup: k, p_code: null }).then(c => { if (F === f && !f.ownCode && c) { f.code = c; const box = $('t-code'); if (box) box.value = c; draw(); } }).catch(() => {}); }
   },
   editcup(m, d, e) {
     const c = cup(e.id), t = c.start && new Date(c.start);
-    F = { id: e.id, name: c.name || NAME, year: c.year, date: t ? t.toLocaleDateString('en-CA', { timeZone: ZONE }) : '', time: t ? t.toLocaleTimeString('en-GB', { timeZone: ZONE, hour: '2-digit', minute: '2-digit' }) : '', hours: c.hours || 4, place: c.place || '', note: c.note || '', f: Rules.clean(c.format), lock: started(e.id), pool: poolOf(e.id).join('\n'), t: teamsOf(e.id), e: entryOf(e.id) }; F.t0 = JSON.stringify(F.t); F.listed = c.pool || []; F.final = !!c.final; F.e0 = JSON.stringify(F.e); go('settings1');
+    F = { id: e.id, name: c.name || NAME, year: c.year, date: t ? t.toLocaleDateString('en-CA', { timeZone: ZONE }) : '', time: t ? t.toLocaleTimeString('en-GB', { timeZone: ZONE, hour: '2-digit', minute: '2-digit' }) : '', hours: c.hours || 4, place: c.place || '', note: c.note || '', f: Rules.clean(c.format), lock: started(e.id), pool: (Rules.isEvent(c.format) ? entryOf(e.id).filter(Boolean) : poolOf(e.id)).join('\n'), t: teamsOf(e.id), e: entryOf(e.id) }; F.t0 = JSON.stringify(F.t); F.listed = c.pool || []; F.final = !!c.final; F.e0 = JSON.stringify(F.e); go('settings1');
   },
   addround() { const r = F.f.rounds, l = r.at(-1); r.push({ ...l, p: Math.min(20, l.p + 1) }); draw(); },
   rmround(m, d, e) { F.f.rounds.splice(+e.i, 1); draw(); },
@@ -736,6 +784,7 @@ const ACT = {
     if (old && old.on) c.on = old.on;
     if (old && old.final && !Rules.isEvent(f) && f.n === Rules.clean(old.format).n) c.final = true;
     if (!Rules.isEvent(f)) { const p = readNames(F.pool); if (p.length > 40) return toast('The list can hold 40 names.'); if (p.length) c.pool = p; }
+    if (Rules.isEvent(f) && !F.lock) { const n = readNames(F.pool).length, room = Rules.make(f).people; if (n > Rules.limits(f)[1]) return toast(evCount(f, n)); if (n > room) return toast(`${n} names, but places for ${room}. Choose more ${f.mode === 'd' ? 'pairs' : 'players'} under Format.`); }
     $('toast').textContent = '';
     if (old && !F.lock && JSON.stringify(f) !== JSON.stringify(Rules.clean(old.format))) { let n = 0; for (const p of every()) if (p.startsWith('c/' + k + '/matches/') && (doc(p).a || doc(p).b)) { save(p, {}); n++; } if (n) toast('The format changed, so the lineups were cleared.'); }
     if (!F.id && !/^\d{4}$/.test(F.code)) return toast('The code needs 4 digits.');
@@ -764,25 +813,36 @@ document.addEventListener('click', ev => {
 });
 document.addEventListener('input', ev => {
   const v = ev.target.value;
-  if (ev.target.id === 'nm' && P) { const X = rulesOf(P.id); $('nm-n').textContent = countText(readNames(v).length, X.ev ? X.people : 2 * X.f.n); }
-  if (ev.target.id === 'f-pool' && F) { F.pool = v; $('f-pool-n').textContent = countText(readNames(v).length, 2 * F.f.n); $('fpool').outerHTML = formPool(); }
+  if (ev.target.id === 'nm' && P) { const X = rulesOf(P.id); $('nm-n').textContent = X.ev ? evCount(X.f, readNames(v).length) : countText(readNames(v).length, 2 * X.f.n); }
+  if (ev.target.id === 'f-pool' && F) { F.pool = v; const n = readNames(v).length; $('f-pool-n').textContent = Rules.isEvent(F.f) ? evCount(F.f, n) : countText(n, 2 * F.f.n); if ($('fpool')) $('fpool').outerHTML = formPool(); }
 });
 document.addEventListener('input', ev => { const k = ev.target.dataset.f; if (!F || !k || ev.target.tagName !== 'INPUT') return;
   const { t, i } = ev.target.dataset, val = ev.target.value;
   if (k === 'tname') { F.t[t].name = val; return; }
   if (k === 'code') { F.code = val.trim(); F.ownCode = true; return; }
-  if (k === 'entry') { F.e[+i] = val; return; }
+  if (k === 'entry') return;                                // read on leaving the box, so a swap knows who was there
   if (k === 'player') { F.t[t].players[+i] = val; for (const o of document.querySelectorAll(`[data-o="${t}${i}"]`)) o.textContent = val.trim() || COLOR[t] + ' ' + (+i + 1); return; }
   F[k] = val; if (k === 'name' || k === 'year' || k === 'date') setTimeout(() => { if (F && $('f-link')) $('f-link').textContent = formLink(); });
   if (k === 'year') F.typed = true;
   if (k === 'date' && !F.typed && !F.id && /^20\d\d-/.test(F.date)) { F.year = F.date.slice(0, 4); $('f-year').value = F.year; } });
-document.addEventListener('change', ev => { if (ev.target.id === 'f-pool' && F && !handPicked(F.id)) dividePool(false); });
+document.addEventListener('change', ev => {
+  if (!F) return;
+  if (ev.target.id === 'f-pool') { if (!Rules.isEvent(F.f)) { if (!handPicked(F.id)) dividePool(false); return; }
+    relist(false);                                          // shown in place, so a tap on another box or on Save is never lost
+    const t = document.createElement('template'); t.innerHTML = ENTRY(); $('entries').replaceWith(t.content.querySelector('#entries')); if ($('f-n')) $('f-n').value = F.f.n;
+  }
+  if (ev.target.dataset.f === 'entry') {
+    const i = +ev.target.dataset.i, v = ev.target.value.trim(), j = placeName(F.e, i, v);
+    if (j >= 0 && $('e-' + j)) $('e-' + j).value = F.e[j];
+    F.pool = F.e.slice(0, F.f.n * (F.f.mode === 'd' ? 2 : 1)).filter(Boolean).join('\n'); if ($('f-pool')) $('f-pool').value = F.pool;
+  }
+});
 document.addEventListener('change', ev => {
   const s = ev.target, k = s.dataset.f;
   if (F && k && s.tagName === 'SELECT') {
     if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
-    if (k === 'type') F.f = Rules.preset(s.value, F.f.sport);
-    else if (k === 'sport') { const old = sport(F.f); F.f = Rules.isEvent(F.f) ? Rules.preset(Rules.typeOf(F.f), s.value) : Rules.clean({ ...F.f, sport: s.value, to: null, by: null, serve: null, cap: null, variant: null }); if (!F.id && F.name === old.event) F.name = sport(F.f).event; }
+    if (k === 'type') { const was = F.f; F.f = Rules.preset(s.value, was.sport); if (Rules.isEvent(F.f)) relist(!Rules.isEvent(was) || was.mode !== F.f.mode); else if (Rules.isEvent(was) && !handPicked(F.id)) dividePool(false); }
+    else if (k === 'sport') { const old = sport(F.f); F.f = Rules.isEvent(F.f) ? Rules.fit(Rules.preset(Rules.typeOf(F.f), s.value), readNames(F.pool).length) : Rules.clean({ ...F.f, sport: s.value, to: null, by: null, serve: null, cap: null, variant: null }); if (!F.id && F.name === old.event) F.name = sport(F.f).event; }
     else if (k === 'variant') F.f.variant = s.value;
     else if (k === 'cap') F.f = Rules.clean({ ...F.f, cap: +s.value ? null : 0 });
     else if (k === 'to') F.f = Rules.clean({ ...F.f, to: +s.value, cap: F.f.cap === 0 ? 0 : null });
@@ -796,7 +856,8 @@ document.addEventListener('change', ev => {
   const { team: t, i } = ev.target.dataset; if (!t) return;
   const v = ev.target.value.trim(), cur = team(t), players = Array.from({ length: Math.max(R.ev ? R.people : R.f.n, (cur.players || []).length) }, (_, k) => (cur.players || [])[k] || '');
   if (i !== undefined && !R.ev && isFinal(id())) return toast('The teams are final. The admin can unfinalize them.');
-  if (i !== undefined) players[+i] = v;
+  if (i !== undefined && R.ev) { const j = placeName(players, +i, v); if (j >= 0) { if ($('p-a' + j)) $('p-a' + j).value = players[j]; toast(players[j] ? v + ' and ' + players[j] + ' changed places.' : v + ' moved here.'); } }
+  else if (i !== undefined) players[+i] = v;
   put(at('teams/' + t), { ...cur, name: i === undefined ? v : cur.name || '', players });
 });
 document.addEventListener('submit', async ev => {

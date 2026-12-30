@@ -18,6 +18,10 @@ Chosen when the admin creates a tournament, each with its own options:
 - Singles or doubles round robin (3 to 12)
 - Singles or doubles groups, then knockout (6 to 32)
 
+In singles and doubles events every match is set from the list of players, and the number of places follows the list. Doubles pairs
+are made at random; the admin or scorers can shuffle them before play, or swap players at any time, and the matches follow. The live page shows
+the knockout as a pyramid, or the table and every match of a round robin. The red and blue scoreboard is only for the Laver Cup style.
+
 Every type is available for every sport. Each sport starts from its usual or official scoring (`sports.js`). Group order follows
 the ITTF method: match points, then only the matches between those level.
 

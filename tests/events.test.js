@@ -64,3 +64,17 @@ test('a random draw moves entrants but keeps the event whole', () => {
   const X = Rules.make({ type: 'ko', n: 5 }), d = play(X, { order: [3, 1, 4, 0, 2] }); assert.equal(X.standing(d).top[0], 0);
   assert.equal(X.slots({ order: [9, 9] }).k1m2[0].e, 4);
 });
+test('random doubles pairs: everyone once, kept pairs stay, a lost partner is replaced', () => {
+  const names = n => Array.from({ length: n }, (_, i) => 'P' + i), two = p => Array.from({ length: Math.ceil(p.length / 2) }, (_, i) => p.slice(2 * i, 2 * i + 2).sort().join());
+  for (let n = 1; n <= 64; n++) { const p = Rules.pairUp(names(n)); assert.deepEqual(p.slice().sort(), names(n).sort()); }
+  assert(new Set(Array.from({ length: 40 }, () => two(Rules.pairUp(names(8))).sort().join('|'))).size > 5);
+  const old = ['A', 'B', 'C', 'D', 'E', 'F'];
+  assert.deepEqual(Rules.pairUp(['A', 'B', 'C', 'X', 'E', 'F'], old), ['A', 'B', 'C', 'X', 'E', 'F']);        // X takes D's place
+  assert.deepEqual(two(Rules.pairUp(['A', 'B', 'C', 'E'], old)), ['A,B', 'C,E']);                              // two left alone join up
+  const odd = Rules.pairUp(['B', 'C', 'D', 'E', 'F'], old); assert.deepEqual(odd, ['C', 'D', 'E', 'F', 'B']);  // the one alone comes last
+});
+test('the number of places follows the list, inside the limits', () => {
+  assert.equal(Rules.fit(Rules.preset('ko-d'), 11).n, 6); assert.equal(Rules.fit(Rules.preset('ko-s'), 11).n, 11); assert.equal(Rules.fit(Rules.preset('rr-d'), 90).n, 12); assert.equal(Rules.fit(Rules.preset('ko-s'), 0).n, 8);
+  for (let c = 1; c <= 64; c++) for (const t of ['gko-s', 'gko-d']) assert.deepEqual(Rules.check(Rules.fit(Rules.preset(t), c)), []);
+  assert.deepEqual(Rules.limits(Rules.preset('rr-d')), [6, 24]);
+});

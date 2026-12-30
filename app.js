@@ -232,7 +232,7 @@ function story(s, D) {
 const status = () => { if (note) return note; if (!me) return 'You are watching live.'; if (me.name === 'admin') return 'Signed in as admin.'; if (pinned()) return 'Signed in as admin of ' + label(cup(me.cup)) + '.';
   if (Rules.isEvent(cup(me.cup).format)) return 'Signed in as scorer. You can change names and keep score.';
   return 'Signed in as captain of ' + ((doc('c/' + me.cup + '/teams/' + me.name) || {}).name || 'Team ' + COLOR[me.name]) + '. You can pick players and keep score.'; };
-const who = () => !ready() ? '' : `${view ? `<div class="row who-am"><b>${id() in cups() ? 'You are viewing ' + esc(label(cup())) + ', not the live tournament.' : ''}</b><a class="btn" href="#cup-live">Go to the live one</a></div>` : ''}${late ? '<p class="dim">Connection lost. Showing the last scores received and trying again.</p>' : ''}`;
+const who = () => !ready() ? '' : `${late ? '<p class="dim">Connection lost. Showing the last scores received and trying again.</p>' : ''}`;
 // An admin signs out with the small link at the top right of every page.
 const OUT = () => ready() && !practice && (main() || pinned()) ? '<div class="outbar"><button id="out" data-act="signout">Sign out</button></div>' : '';
 // The very bottom of every page: signing in, the way to Admin, and a captain's or scorer's sign out.

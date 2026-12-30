@@ -264,7 +264,8 @@ const EV = {
       return `<div class="pr n${ms.length}${r === 1 ? ' last' : ''}">${ms.map(m => `<div class="pc">${box(m)}</div>`).join('')}</div>`; }).join('');
     const third = R.byId.k3rd;
     // Groups then knockout: every group match is the bottom level, one column for each group.
-    const base = edit || !R.groups.length ? '' : `<div class="pg">${R.groups.map((_, g) => `<div><h3>Group ${R.letter(g)}</h3>${EV.ties(R.MATCHES.filter(m => m.g === g), D, S)}</div>`).join('')}</div>`;
+    const no = edit && R.fixed(D), drags = ms => `<div class="ties">${ms.map(m => { const d = D[m.id] || {}; return `<div class="tie">${[0, 1].map(i => chip('p', S[m.id][i].e, esc(slotName(S[m.id][i])), !no.has(S[m.id][i].e), '-' + m.id)).join(`<b>${d.status === 'done' ? d.sa + '–' + d.sb : d.status ? 'Live' : 'v'}</b>`)}</div>`; }).join('')}</div>`;
+    const base = !R.groups.length ? '' : `<div class="pg">${R.groups.map((_, g) => { const ms = R.MATCHES.filter(m => m.g === g); return `<div><h3>Group ${R.letter(g)}</h3>${edit ? drags(ms) : EV.ties(ms, D, S)}</div>`; }).join('')}</div>`;
     return `<section class="pyr"><h2>${s.champ ? 'How it was won' : 'Road to the final'}</h2><div class="pyr-x"><div><div class="apex${s.champ ? ' won' : ''}"><small>${s.champ ? 'Champion' + (two ? 's' : '') : 'Winner'}</small><b>${s.champ ? esc(entrant(s.top[0])) : 'To be decided'}</b></div>${rows}${base}</div></div>
     ${third ? `<div class="p3">${box(third)}</div>` : ''}${edit ? '' : redrawBtn(D)}</section>`;
   },
@@ -288,7 +289,7 @@ const EV = {
   // The match tie-ups for this type of tournament.
   // `pre`: before the start, so no empty tables, and nothing to tap through to.
   chart(D, S, pre) {
-    if (pre) return EV.chart(D, S).replace(/<div class="redraw">.*?<\/div>/, '').replace(/<a (class="(?:pb|tie)[^"]*") href="[^"]*"/g, '<div $1').replace(/<\/a>/g, '</div>').replace(/<section><h2>Table<\/h2>.*?<\/section>/s, '').replace(/<section class="gt">.*?<\/section>/s, '').replace(/<table>.*?<\/table>/gs, '');
+    if (pre) return EV.chart(D, S).replace(/<a (class="(?:pb|tie)[^"]*") href="[^"]*"/g, '<div $1').replace(/<\/a>/g, '</div>').replace(/<section><h2>Table<\/h2>.*?<\/section>/s, '').replace(/<section class="gt">.*?<\/section>/s, '').replace(/<table>.*?<\/table>/gs, '');
     if (R.f.type === 'ko') return EV.pyramid(D, S);
     if (R.f.type === 'rr') return EV.grid(D, S) + `<section><h2>Table</h2>${EV.table(D, 0)}</section><section><h2>All matches</h2><div class="rrs">${R.stages.map((x, r) => { const ms = R.MATCHES.filter(m => m.stage === r), out = R.N.find(e => !ms.some(m => S[m.id].some(x => x.e === e))); return `<div><h3>${x}</h3>${EV.ties(ms, D, S)}${out === undefined ? '' : `<p class="dim">Sits out: ${esc(entrant(out))}</p>`}</div>`; }).join('')}</div></section>`;
     return EV.pyramid(D, S) + `<section class="gt"><h2>Group tables</h2><div class="rrs">${R.groups.map((_, g) => `<div><h3>Group ${R.letter(g)}</h3>${EV.table(D, g)}</div>`).join('')}</div></section>`;
@@ -320,7 +321,7 @@ const EV = {
     ${two && on && !lock && names.length > 2 ? `<div class="row"><button class="btn main" id="mix" data-act="mixpairs">${armed === 'mix' ? 'Tap again for new pairs' : 'Shuffle the pairs'}</button></div>` : ''}
     ${admin() && on ? `<div class="row"><button class="btn" id="cl" data-act="links" data-id="${id()}">Scorer code</button></div>` : ''}
     <section class="entry form">${R.N.map(e => `<div><b>${e + 1}</b>${two ? box(2 * e, `Pair ${e + 1}, first player`) + box(2 * e + 1, `Pair ${e + 1}, second player`) : box(e, 'Player ' + (e + 1))}</div>`).join('')}</section>
-    <section><h3>The draw</h3><p>${matches().feed && Object.keys(matches().feed).length ? 'Changed by the admin.' : shuffled ? 'Drawn at random.' : 'Uses the order above as the seeding: number 1 is the strongest, and the top names are kept apart.'}</p>${admin() && on && canRedraw(R, matches()) ? `<div class="row" style="margin-top:10px"><button class="btn main" id="rdr" data-act="redraw" data-id="${id()}">Change the draw</button></div>` : ''}${on ? lock ? '<p class="dim">Play has started, so a new random draw is not possible.</p>' : `<div class="row" style="margin-top:10px"><button class="btn" id="shuf" data-act="shuffle">${shuffled ? 'Draw again' : 'Random draw'}</button>${shuffled ? '<button class="btn" id="seeds" data-act="seeding">Use the seeding</button>' : ''}</div>` : ''}</section></div>`;
+    <section><h3>${Sports.cap1(drawWord())}</h3><p>${matches().feed && Object.keys(matches().feed).length ? 'Changed by the admin.' : shuffled ? 'Drawn at random.' : 'Uses the order above as the seeding: number 1 is the strongest, and the top names are kept apart.'}</p>${admin() && on && canRedraw(R, matches()) ? `<div class="row" style="margin-top:10px"><button class="btn main" id="rdr" data-act="redraw" data-id="${id()}">${changeWord()}</button></div>` : ''}${on ? lock ? '<p class="dim">Play has started, so a new random draw is not possible.</p>' : `<div class="row" style="margin-top:10px"><button class="btn" id="shuf" data-act="shuffle">${shuffled ? 'Draw again' : 'Random draw'}</button>${shuffled ? '<button class="btn" id="seeds" data-act="seeding">Use the seeding</button>' : ''}</div>` : ''}</section></div>`;
   },
   rules() {
     const f = R.f, li = a => '<ul>' + a.filter(Boolean).map(x => `<li>${x}</li>`).join('') + '</ul>', who = f.mode === 'd' ? 'pairs' : 'players';
@@ -331,7 +332,10 @@ const EV = {
 };
 // The team cup on one screen: round 1 along the bottom, each round above it worth more, and the cup on top.
 // `pre`: on the invite. Nothing to tap, and no names until the teams are final.
-const redrawBtn = D => admin() && canWrite && canRedraw(R, D) ? `<div class="redraw"><button class="btn" id="rdr" data-act="redraw" data-id="${id()}">${R.ev ? 'Change the draw' : 'Change lineups'}</button></div>` : '';
+// What the admin rearranges in each type of tournament.
+const drawWord = (f = R.f) => !Rules.isEvent(f) ? 'lineups' : { gko: 'group ' + (f.mode === 'd' ? 'pairs' : 'players'), rr: 'matches' }[Rules.typeOf(f).split('-')[0]] || 'draw';
+const changeWord = f => (drawWord(f) === 'lineups' ? 'Change ' : 'Change the ') + drawWord(f);
+const redrawBtn = D => admin() && canWrite && canRedraw(R, D) ? `<div class="redraw"><button class="btn" id="rdr" data-act="redraw" data-id="${id()}">${changeWord()}</button></div>` : '';
 function cupPyramid(s, D, pre, edit) {
   if (pre && !teamsShown(id())) D = {};
   const box = m => {
@@ -345,7 +349,7 @@ function cupPyramid(s, D, pre, edit) {
     const ms = R.MATCHES.filter(m => m.round === r), sum = t => ms.reduce((n, m) => n + (R.winner(D[m.id]) === t ? m.pts : 0), 0), cols = Math.min(6, ms.length);
     return `<div class="cr" style="--w:${Math.round((100 - 14 * (r - 1) / Math.max(1, R.last - 1)) * (r === R.last && cols < 6 ? .88 : 1))}%"><h3>${rname(r)}<small>${pl(R.f.rounds[r - 1].p, 'point')} each</small>${pre ? '' : `<b><i class="a">${sum('a')}</i> – <i class="b">${sum('b')}</i></b>`}</h3><div style="grid-template-columns:repeat(${cols},1fr)">${ms.map(box).join('')}</div></div>`;
   };
-  const html = `<section class="pyr cup"><h2>Road to the cup</h2><div class="pyr-x"><div class="apex${s.champ ? ' won' : ''}"><small>${s.champ ? 'Champions' : 'The cup'}</small><b>${s.champ ? esc(tname(s.champ)) : s.shared ? 'Shared' : 'First to ' + R.need + ' points'}</b></div>${R.f.rounds.map((_, i) => row(R.last - i)).join('')}</div><p>S is singles, D is doubles. ${pre ? 'Names show here once the teams are final and the lineups are set.' : 'The winner is filled in.'}</p>${pre || edit ? '' : redrawBtn(D)}</section>`;
+  const html = `<section class="pyr cup"><h2>Road to the cup</h2><div class="pyr-x"><div class="apex${s.champ ? ' won' : ''}"><small>${s.champ ? 'Champions' : 'The cup'}</small><b>${s.champ ? esc(tname(s.champ)) : s.shared ? 'Shared' : 'First to ' + R.need + ' points'}</b></div>${R.f.rounds.map((_, i) => row(R.last - i)).join('')}</div><p>S is singles, D is doubles. ${pre ? 'Names show here once the teams are final and the lineups are set.' : 'The winner is filled in.'}</p>${edit ? '' : redrawBtn(D)}</section>`;
   return pre ? html.replace(/<a href="[^"]*" (class="cb[^"]*") aria-label="[^"]*"/g, '<div $1').replace(/<\/a>/g, '</div>') : html;
 }
 const V = {
@@ -415,7 +419,7 @@ function cupCard(k, c, live, edit) {
   return `<article class="m ${k === live ? 'live' : ''}"><div class="top"><b>${k === live ? 'Live tournament' : s.champ ? 'Finished' : isOn(k) ? 'Under way' : 'Upcoming'}</b><span>${X.ev ? '' : pl(X.last, 'round') + ', '}${pl(X.MATCHES.length, 'match')}</span></div><h3>${esc(label(c))}</h3><p>${kindOf(X.f)}</p><p>${c.start ? esc(day(c.start) + ', ' + clock(c.start)) : 'No date yet'}${c.place ? '<br>' + esc(c.place) : ''}</p>${started(k) ? `<p><b>${s.champ ? esc(nm(s.champ)) + ' won ' : ''}${X.ev ? s.champ ? '' : s.played + ' of ' + X.MATCHES.length + ' played' : s.champ === 'b' ? s.b + '–' + s.a : s.a + '–' + s.b}</b></p>` : ''}
   ${!edit || started(k) || s.champ ? '' : cup(k).on ? `<p><b>Started.</b> Everyone sees the live scores.</p><button class="btn go" id="stop-${k}" data-act="start0" data-id="${k}">Undo start</button>` : `<button class="btn main go" id="start-${k}" data-act="start0" data-id="${k}">${sure('start', 'Start tournament', 'Tap again to start')}</button>`}
   ${!edit || X.ev || s.champ ? '' : isFinal(k) ? '<p><b>Teams are final.</b> Everyone can see them.</p>' : started(k) ? '' : '<p>Teams are not final. Finalize them in Edit, below the teams.</p>'}
-  <div class="acts"><a class="btn" href="#cup-${k}">Open</a>${edit ? `<button class="btn main" id="ed-${k}" data-act="editcup" data-id="${k}">Edit</button>${c.start ? b('banner', 'Banner') : ''}${started(k) ? '' : b('names', 'Players')}${inviting(k) ? b('copyinvite', 'Copy invite link') : ''}${canRedraw(X, D) ? b('redraw', X.ev ? 'Change the draw' : 'Change lineups') : ''}${b('links', codeWord(k))}${main() && !practice ? b('pin', 'Admin PIN') : ''}${k === live || !main() ? '' : b('golive', 'Make live')}${started(k) ? b('wipe', sure('wipe', 'Clear scores', 'Tap again to clear')) : ''}${main() ? b('drop', sure('drop', 'Delete', 'Tap again to delete')) : ''}` : ''}</div></article>`;
+  <div class="acts"><a class="btn" href="#cup-${k}">Open</a>${edit ? `<button class="btn main" id="ed-${k}" data-act="editcup" data-id="${k}">Edit</button>${c.start ? b('banner', 'Banner') : ''}${started(k) ? '' : b('names', 'Players')}${inviting(k) ? b('copyinvite', 'Copy invite link') : ''}${canRedraw(X, D) ? b('redraw', changeWord(X.f)) : ''}${b('links', codeWord(k))}${main() && !practice ? b('pin', 'Admin PIN') : ''}${k === live || !main() ? '' : b('golive', 'Make live')}${started(k) ? b('wipe', sure('wipe', 'Clear scores', 'Tap again to clear')) : ''}${main() ? b('drop', sure('drop', 'Delete', 'Tap again to delete')) : ''}` : ''}</div></article>`;
 }
 
 let how = false; // showing how the points work
@@ -539,8 +543,8 @@ const canRedraw = (X, D) => (!X.ev || X.groups.length > 0 || X.rounds > 1) && X.
 // One tappable thing outside the pyramid: a player or pair ('p'), or a round ('r').
 const chip = (k, i, text, can, n = '') => { const p = DR.pick, on = p && p[0] === k && p[1] === i; return `<button class="seat${on ? ' sel' : p && can && p[0] === k ? ' to' : ''}" id="s-${k}${i}${n}" data-act="seat" data-k="${k}" data-i="${i}" aria-pressed="${!!on}"${can ? '' : ' disabled'}>${text}</button>`; };
 function REDRAW(D, inner) {      // `inner`: as a part of the Edit screen
-  const wrap = (ask, body, row) => inner ? `<section class="rdw din"><div><h3>${R.ev ? 'The draw' : 'Lineups'}</h3></div><p class="sum" aria-live="polite">${ask}</p>${body}${row ? `<div class="row">${row}</div>` : ''}</section>`
-    : `<div class="sheet" role="dialog" aria-label="Change the draw"><div class="rdw"><div><h2>${R.ev ? 'Change the draw' : 'Change lineups'}</h2><p>${esc(label(cup()))}</p></div><p class="sum${R.ev ? ' stick' : ''}" aria-live="polite">${ask}</p>${body}<div class="row"><button class="btn main" id="back" data-go="back">Done</button>${row}</div></div></div>`;
+  const wrap = (ask, body, row) => inner ? `<section class="rdw din"><div><h3>${Sports.cap1(drawWord())}</h3></div><p class="sum" aria-live="polite">${ask}</p>${body}${row ? `<div class="row">${row}</div>` : ''}</section>`
+    : `<div class="sheet" role="dialog" aria-label="${changeWord()}"><div class="rdw"><div><h2>${changeWord()}</h2><p>${esc(label(cup()))}</p></div><p class="sum${R.ev ? ' stick' : ''}" aria-live="polite">${ask}</p>${body}<div class="row"><button class="btn main" id="back" data-go="back">Done</button>${row}</div></div></div>`;
   if (!R.ev) {
     const early = R.MATCHES.filter(R.early), begun = early.some(m => (D[m.id] || {}).status), has = early.some(m => D[m.id] && (D[m.id].a || D[m.id].b));
     const auto = early.length && !begun ? `<button class="btn${has ? '' : ' main'}" id="draw" data-act="draw">${armed === 'draw' ? 'Tap again to replace lineups' : has ? 'Redraw the lineups' : 'Draw the lineups for me'}</button>` : '';
@@ -548,17 +552,17 @@ function REDRAW(D, inner) {      // `inner`: as a part of the Edit screen
       `${has ? '' : auto && `<div class="row">${auto}</div>`}${cupPyramid(R.standing(D), D, false, true)}<p class="dim">Live and finished matches are locked. Each change saves at once.</p>`, has ? auto : '');
   }
   const S = R.slots(D), p = DR.pick, last = DR.undo.at(-1), rr = R.f.type === 'rr', two = R.f.mode === 'd', no = R.fixed(D), changed = (D.feed && Object.keys(D.feed).length) || (R.groups.length && (D.order || []).length);
-  const order = R.N.map(i => (D.order || []).length === R.f.n ? D.order[i] : i), unit = two ? 'pair' : 'player';
-  const ask = p ? `<b>${esc(seatName(p))}</b> is picked.` : rr ? `Hold a ${unit} and drag it onto another to swap them everywhere, or drag one round onto another.` : R.groups.length ? `Hold a ${unit} and drag it onto another to swap them. In the knockout, drop it in the same round.` : 'Hold a name and drag it onto another in the same round. They change places, and every match follows.';
+  const unit = two ? 'pair' : 'player';
+  const ask = p ? `<b>${esc(seatName(p))}</b> is picked.` : rr ? `Hold a ${unit} and drag it onto another to swap them everywhere, or drag one round onto another.` : R.groups.length ? `Hold a ${unit} in the pyramid and drag it onto another, in any group. They change places in every match.` : 'Hold a name and drag it onto another in the same round. They change places, and every match follows.';
   const lists = rr ? `<section><h3>Rounds</h3><div class="rrs">${R.stages.map((x, r) => `<div class="rs"><div class="rh">${chip('r', r, x, R.openRound(D, r))}</div>${R.MATCHES.filter(m => m.stage === r).map(m => { const d = D[m.id] || {}; return `<div class="tie">${[0, 1].map(i => chip('p', S[m.id][i].e, esc(entrant(S[m.id][i].e)), !no.has(S[m.id][i].e), '-' + m.id)).join(`<b>${d.status === 'done' ? d.sa + '–' + d.sb : d.status ? 'Live' : 'v'}</b>`)}</div>`; }).join('')}</div>`).join('')}</div></section>`
-    : R.groups.length ? `<section><h3>Groups</h3><div class="gps">${R.groups.map((l, g) => `<div><b>Group ${R.letter(g)}</b>${l.map(s => chip('p', order[s], esc(entrant(order[s])), !no.has(order[s]))).join('')}</div>`).join('')}</div></section>` : '';
+    : '';
   return wrap(ask, `${lists}${EV.pyramid(D, S, true)}<p class="dim">${R.groups.length ? `A ${unit} who has started playing is locked. ` : ''}Live and finished matches never change. Each swap saves at once and shows to everyone.</p>`,
-    `${last && R.canUse(D, last) ? '<button class="btn" id="undr" data-act="undraw">Undo the last swap</button>' : ''}${changed && R.canUse(D, { order: [], feed: {} }) ? '<button class="btn" id="pldr" data-act="plaindraw">Back to the normal draw</button>' : ''}`);
+    `${last && R.canUse(D, last) ? '<button class="btn" id="undr" data-act="undraw">Undo the last swap</button>' : ''}${changed && R.canUse(D, { order: [], feed: {} }) ? `<button class="btn" id="pldr" data-act="plaindraw">Back to the normal ${drawWord().replace(/^group .*/, 'groups')}</button>` : ''}`);
 }
 // The same thing inside Edit, for a tournament that is already saved.
 const DRAWIN = () => {
   if (!F.id || !DR || !DR.form || id() !== F.id) return '';
-  if (JSON.stringify(Rules.clean(F.f)) !== JSON.stringify(Rules.clean(cup(F.id).format))) return `<section><h3>${Rules.isEvent(F.f) ? 'The draw' : 'Lineups'}</h3><p class="sum">Save your changes first. The new matches show here after that.</p></section>`;
+  if (JSON.stringify(Rules.clean(F.f)) !== JSON.stringify(Rules.clean(cup(F.id).format))) return `<section><h3>${Sports.cap1(drawWord(F.f))}</h3><p class="sum">Save your changes first. The new matches show here after that.</p></section>`;
   return REDRAW(matches(), true);
 };
 
@@ -791,7 +795,7 @@ function drop() {
   const a = drag.el, b = dropAt(), ok = fits(a, b); stopDrag(); dropped = Date.now();
   if (!b || a === b || !admin()) return draw();
   if (a.dataset.k) {
-    if (!ok) { toast(b.disabled ? 'That place is locked.' : 'Drop it on a name in the same round.'); return draw(); }
+    if (!ok) { toast(b.disabled ? 'That place is locked.' : a.dataset.k === 'p' ? 'Drop it on another name in the groups.' : 'Drop it on a name in the same round.'); return draw(); }
     DR.pick = [a.dataset.k, +a.dataset.i]; return ACT.seat(0, 0, b.dataset);
   }
   if (!ok) { if (b.dataset.fix || a.dataset.fix) toast('That match has started, so its lineup is locked.'); return draw(); }
@@ -869,7 +873,7 @@ const ACT = {
     DR.undo.push({ order: D.order || [], feed: D.feed || {} }); put(at('teams/a'), { ...team('a'), ...to }); toast(was.join(' and ') + ' changed places.');
   },
   undraw() { const to = DR.undo.pop(); DR.pick = null; if (to && R.canUse(matches(), to)) put(at('teams/a'), { ...team('a'), ...to }); else draw(); },
-  plaindraw() { const D = matches(), to = { order: [], feed: {} }; if (!R.canUse(D, to)) return draw(); DR.undo.push({ order: D.order || [], feed: D.feed || {} }); DR.pick = null; put(at('teams/a'), { ...team('a'), ...to }); toast('Back to the normal draw.'); },
+  plaindraw() { const D = matches(), to = { order: [], feed: {} }; if (!R.canUse(D, to)) return draw(); DR.undo.push({ order: D.order || [], feed: D.feed || {} }); DR.pick = null; put(at('teams/a'), { ...team('a'), ...to }); toast(`Back to the normal ${drawWord().replace(/^group .*/, 'groups')}.`); },
   point(m, d, e) { if (d.status !== 'live' || R.won(d.sa, d.sb)) return; const k = 's' + e.t;
     if (R.ev && m.best > 1 && sport().half) { const t = R.tally(d.games), half = sport().half(R.f.to); if (t[0] === t[1] && t[0] === R.need(m) - 1 && d[k] + 1 === half && d[e.t === 'a' ? 'sb' : 'sa'] < half) { flip = !flip; toast('Change ends.'); } } put(at('matches/' + m.id), { ...d, [k]: d[k] + 1, log: (d.log || '') + e.t }); if (navigator.vibrate) try { navigator.vibrate(20); } catch {} },
   undo(m, d) { if (!d.log) return; const k = 's' + d.log.slice(-1); put(at('matches/' + m.id), { ...d, [k]: d[k] - 1, log: d.log.slice(0, -1) }); },

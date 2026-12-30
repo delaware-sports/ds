@@ -335,8 +335,8 @@ function cupPyramid(s, D, pre, edit) {
   if (pre && !teamsShown(id())) D = {};
   const box = m => {
     const d = D[m.id] || {}, w = R.winner(d), live = d.status === 'live';
-    const ln = (t, i) => `<em class="ln${i < 0 ? ' none' : ''}" data-l="${m.id}" data-t="${t}" data-p="${i}">${i < 0 ? 'To pick' : esc(pname(t, i))}</em>`;
-    const half = t => { const p = d[t] || []; return `<span class="${t}${w === t ? ' won' : w ? ' out' : ''}">${edit && !d.status ? [...p.map(i => ln(t, i)), ...Array(Math.max(0, m.size - p.length)).fill(ln(t, -1))].join('') : p.length ? p.map(i => esc(pname(t, i))).join('<br>') : 'To pick'}</span>`; };
+    const ln = (t, i) => `<em class="ln${i < 0 ? ' none' : ''}" data-l="${m.id}" data-t="${t}" data-p="${i}"${d.status ? ' data-fix="1"' : ''}>${i < 0 ? 'To pick' : esc(pname(t, i))}</em>`;
+    const half = t => { const p = d[t] || []; return `<span class="${t}${w === t ? ' won' : w ? ' out' : ''}">${edit && (!d.status || R.early(m) && R.f.final && p.length) ? [...p.map(i => ln(t, i)), ...Array(Math.max(0, m.size - p.length)).fill(ln(t, -1))].join('') : p.length ? p.map(i => esc(pname(t, i))).join('<br>') : 'To pick'}</span>`; };
     const [open, close] = edit ? [d.status ? '<div aria-disabled="true"' : '<div', '</div>'] : [`<a href="#round-${m.round}"`, '</a>'];
     return `${open} class="cb${live ? ' on' : ''}" aria-label="${title(m)}${w ? ', won by ' + esc(tname(w)) : live ? ', live' : ''}"><small>${m.kind.toUpperCase()}${m.n}${d.status ? ` <b>${d.sa}–${d.sb}</b>` : ''}</small>${half('a')}${half('b')}${close}`;
   };
@@ -539,13 +539,12 @@ const canRedraw = (X, D) => (!X.ev || X.groups.length > 0 || X.rounds > 1) && X.
 const chip = (k, i, text, can, n = '') => { const p = DR.pick, on = p && p[0] === k && p[1] === i; return `<button class="seat${on ? ' sel' : p && can && p[0] === k ? ' to' : ''}" id="s-${k}${i}${n}" data-act="seat" data-k="${k}" data-i="${i}" aria-pressed="${!!on}"${can ? '' : ' disabled'}>${text}</button>`; };
 function REDRAW(D, inner) {      // `inner`: as a part of the Edit screen
   const wrap = (ask, body, row) => inner ? `<section class="rdw din"><div><h3>${R.ev ? 'The draw' : 'Lineups'}</h3></div><p class="sum" aria-live="polite">${ask}</p>${body}${row ? `<div class="row">${row}</div>` : ''}</section>`
-    : `<div class="sheet" role="dialog" aria-label="Change the draw"><div class="rdw"><div><h2>${R.ev ? 'Change the draw' : 'Change lineups'}</h2><p>${esc(label(cup()))}</p></div><p class="sum stick" aria-live="polite">${ask}</p>${body}<div class="row"><button class="btn main" id="back" data-go="back">Done</button>${row}</div></div></div>`;
+    : `<div class="sheet" role="dialog" aria-label="Change the draw"><div class="rdw"><div><h2>${R.ev ? 'Change the draw' : 'Change lineups'}</h2><p>${esc(label(cup()))}</p></div><p class="sum${R.ev ? ' stick' : ''}" aria-live="polite">${ask}</p>${body}<div class="row"><button class="btn main" id="back" data-go="back">Done</button>${row}</div></div></div>`;
   if (!R.ev) {
     const early = R.MATCHES.filter(R.early), begun = early.some(m => (D[m.id] || {}).status), has = early.some(m => D[m.id] && (D[m.id].a || D[m.id].b));
-    const bench = ['a', 'b'].map(t => `<div class="bench ${t}"><b>${esc(tname(t))}</b>${R.N.map(i => `<em class="ln" data-t="${t}" data-p="${i}">${esc(pname(t, i))}</em>`).join('')}</div>`).join('');
-    return wrap('Hold a name and drag it. Drop it on a teammate in another match to swap them, or drag a player from the team rows into a match.',
-      `<div class="benches">${bench}</div>${cupPyramid(R.standing(D), D, false, true)}<p class="dim">Live and finished matches are locked. Each change saves at once.</p>`,
-      early.length && !begun ? `<button class="btn" id="draw" data-act="draw">${armed === 'draw' ? 'Tap again to replace lineups' : has ? 'Redraw the lineups' : 'Draw the lineups for me'}</button>` : '');
+    const auto = early.length && !begun ? `<button class="btn${has ? '' : ' main'}" id="draw" data-act="draw">${armed === 'draw' ? 'Tap again to replace lineups' : has ? 'Redraw the lineups' : 'Draw the lineups for me'}</button>` : '';
+    return wrap(has || !auto ? `Hold a name and drag it onto a teammate to swap them.${R.f.final ? ' Drag a name up to the Final to add it there.' : ''}` : 'No lineups yet. Draw them first, then drag names in the pyramid to change them.',
+      `${has ? '' : auto && `<div class="row">${auto}</div>`}${cupPyramid(R.standing(D), D, false, true)}<p class="dim">Live and finished matches are locked. Each change saves at once.</p>`, has ? auto : '');
   }
   const S = R.slots(D), p = DR.pick, last = DR.undo.at(-1), rr = R.f.type === 'rr', two = R.f.mode === 'd', no = R.fixed(D), changed = (D.feed && Object.keys(D.feed).length) || (R.groups.length && (D.order || []).length);
   const order = R.N.map(i => (D.order || []).length === R.f.n ? D.order[i] : i), unit = two ? 'pair' : 'player';
@@ -769,7 +768,9 @@ function dropAt() {
   const far = e => { const b = e.getBoundingClientRect(); return Math.hypot((b.left + b.right) / 2 - drag.x, (b.top + b.bottom) / 2 - drag.y); };
   return [...box.querySelectorAll(seat ? '.seat' : `.ln[data-t="${drag.el.dataset.t}"]`)].sort((a, b) => far(a) - far(b))[0] || null;
 }
-const fits = (a, b) => b && a !== b && !b.disabled && (a.dataset.k ? seatKind([a.dataset.k, +a.dataset.i]) === seatKind([b.dataset.k, +b.dataset.i]) : a.dataset.l !== b.dataset.l);
+const fits = (a, b) => b && a !== b && !b.disabled && (a.dataset.k ? seatKind([a.dataset.k, +a.dataset.i]) === seatKind([b.dataset.k, +b.dataset.i]) : a.dataset.l !== b.dataset.l && !b.dataset.fix && (!a.dataset.fix || toFinal(a, b)));
+// A name dragged from an earlier round to the Final is added there and keeps its place below, even if that match is over.
+const toFinal = (a, b) => R.early(R.find(a.dataset.l)) && !R.early(R.find(b.dataset.l));
 function aim() {
   drag.ghost.style.transform = `translate(${drag.x}px,${drag.y}px) translate(-50%,-130%) rotate(-2deg)`;
   const t = dropAt(), over = fits(drag.el, t) ? t : null; if (over === drag.over) return;
@@ -782,11 +783,11 @@ function drop() {
     if (!ok) { toast(b.disabled ? 'That place is locked.' : 'Drop it on a name in the same round.'); return draw(); }
     DR.pick = [a.dataset.k, +a.dataset.i]; return ACT.seat(0, 0, b.dataset);
   }
-  if (!ok) return draw();
-  const t = a.dataset.t, i = +a.dataset.p, j = +b.dataset.p, D = matches(), x = R.trade(D, t, a.dataset.l || '', i, b.dataset.l, j);
+  if (!ok) { if (b.dataset.fix || a.dataset.fix) toast('That match has started, so its lineup is locked.'); return draw(); }
+  const t = a.dataset.t, i = +a.dataset.p, j = +b.dataset.p, D = matches(), up = toFinal(a, b), x = R.trade(D, t, up ? '' : a.dataset.l, i, b.dataset.l, j);
   if (x.why) { toast(`${pname(t, x.who)} cannot play ${title(R.find(x.at))}: ${x.why.charAt(0).toLowerCase() + x.why.slice(1)}.`); return draw(); }
   for (const k in x.docs) put(at('matches/' + k), x.docs[k]);
-  toast(a.dataset.l && j >= 0 ? `${pname(t, i)} and ${pname(t, j)} changed places.` : `${pname(t, i)} plays ${title(R.find(b.dataset.l))}.`);
+  toast(!up && j >= 0 ? `${pname(t, i)} and ${pname(t, j)} changed places.` : `${pname(t, i)} plays ${title(R.find(b.dataset.l))}.`);
 }
 document.addEventListener('pointerdown', ev => {
   const el = ev.target.closest && ev.target.closest('.seat,.ln'); if (drag || !ev.isPrimary || ev.button || !el || el.disabled || el.classList.contains('none') || !$('over').contains(el)) return;

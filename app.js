@@ -573,6 +573,15 @@ const TEAMS = () => ['a', 'b'].map(t => {
 const teamsOf = k => { const o = {}; for (const t of ['a', 'b']) { const x = (k && doc('c/' + k + '/teams/' + t)) || {}, [cap, vice] = leads(x); o[t] = { name: x.name || '', players: upTo(0, 9).map(i => (x.players || [])[i] || ''), cap, vice }; } return o; };
 const entryOf = k => { const p = k && Rules.isEvent(cup(k).format) ? (doc('c/' + k + '/teams/a') || {}).players || [] : []; return upTo(0, 63).map(i => p[i] || ''); };
 const teamDoc = x => ({ name: x.name.trim(), players: x.players.map(p => p.trim()), cap: x.cap, vice: x.vice });
+// The public player list and captains follow what Edit changes in the teams: a renamed player is renamed there too, a new one is added.
+function follow(c, was, now, n) {
+  const list = (c.pool || []).slice(), at = x => ['a', 'b'].flatMap(t => x[t].players.slice(0, n).map(p => p.trim())), old = at(was), cur = at(now), low = p => p.toLowerCase(), has = (l, p) => l.some(q => low(q) === low(p));
+  if (list.length) cur.forEach((p, i) => { if (!p || has(list, p)) return; const o = old[i], j = o && !has(cur, o) ? list.findIndex(q => low(q) === low(o)) : -1; if (j >= 0) list[j] = p; else list.push(p); });
+  if (list.length && list.length <= 40) c.pool = list;
+  const lead = x => ['a', 'b'].map(t => x[t].players[x[t].cap].trim()), y = lead(now);
+  if (lead(was).join('|') !== y.join('|') && y.every(Boolean)) c.caps = y;
+  return c;
+}
 function fixLeads() { if (Rules.isEvent(F.f)) return; for (const t of ['a', 'b']) { const x = F.t[t], n = F.f.n; if (x.cap >= n) x.cap = x.vice === 0 ? 1 : 0; if (x.vice >= n || x.vice === x.cap) x.vice = x.cap === 0 ? 1 : 0; } }
 const ENTRY = () => {
   const two = F.f.mode === 'd', list = readNames(F.pool), box = (i, text) => `<input id="e-${i}" data-f="entry" data-i="${i}" maxlength="24" autocomplete="off" list="epool" aria-label="${text}" placeholder="${text.replace(/^Pair \d+, first p/, 'P').replace(/^Pair \d+, second p/, 'Partner p').replace('Partner player', 'Partner')}" value="${esc(F.e[i])}">`;
@@ -689,7 +698,7 @@ const LOADING = () => `<div class="wait"><img src="smash-photo.jpg" width="1080"
 const roster = (p, caps = []) => `<ol class="roster" style="grid-template-rows:repeat(${Math.ceil(p.length / 2)},auto)">${p.map(x => `<li><span>${esc(x)}</span>${caps.includes(x) ? '<b>Captain</b>' : ''}</li>`).join('')}</ol>`;
 // Any upcoming team cup shows its list of players until the teams are final.
 const lineupSoon = () => { const p = teamsShown(id()) || R.ev ? [] : listOfPlayers(id()); return p.length ? `<section><h2>Players</h2><p>${p.length} confirmed. The teams are not final yet.</p>${roster(p)}</section>` : ''; };
-const SIDES = (caps = []) => `<section><h2>The teams</h2><div class="sides">${['a', 'b'].map(t => `<div class="${t}"><h3>${esc(tname(t))}</h3><ol>${R.N.map(i => `<li>${esc(pname(t, i))}${(caps.length ? caps.includes(pname(t, i)) : leads(team(t))[0] === i) ? '\u00a0<b title="Captain" aria-label="Captain">C</b>' : ''}</li>`).join('')}</ol></div>`).join('')}</div></section>`;
+const SIDES = () => `<section><h2>The teams</h2><div class="sides">${['a', 'b'].map(t => `<div class="${t}"><h3>${esc(tname(t))}</h3><ol>${R.N.map(i => `<li>${esc(pname(t, i))}${leads(team(t))[0] === i ? '\u00a0<b title="Captain" aria-label="Captain">C</b>' : ''}</li>`).join('')}</ol></div>`).join('')}</div></section>`;
 // The same banner as the shareable picture, but as ordinary page content, so it is there at once and never waits for a drawing.
 const BANNER = p => `<div class="bn"><div class="bn-p"><img src="${p.art}" width="1080" height="540" alt="" decoding="sync">${p.word ? `<b>${esc(p.word)}</b>` : ''}</div>
   <div class="bn-n"><i>${esc(p.label || 'You’re invited')}</i><div><h1 style="--s:${Math.round(Math.max(70, Math.min(150, 1670 / Math.max(1, p.title.length))))}">${esc(p.title)}</h1><b>${esc(p.year)}</b></div><p>${esc(p.rule)}</p></div>
@@ -698,7 +707,7 @@ const BANNER = p => `<div class="bn"><div class="bn-p"><img src="${p.art}" width
   <div class="bn-t">${p.trophies ? '<img src="trophies.jpg" width="1400" height="1044" alt="" decoding="sync"><div><b>Six trophies</b><p>One team takes them all home</p></div>' : '<div><b>Who takes the cup?</b></div>'}</div>
   <p class="bn-l">Live scores: ${esc(p.link)}</p></div>`;
 const INTRO = x => `${BANNER(x.data)}<div class="wrap intro">${who()}
-  ${x.sides ? SIDES(x.captains) : `${x.pick ? `<section class="pickday"><h2>Teams are picked ${esc(x.pick)}</h2><p>Captains <b>${x.captains.map(esc).join('</b> and <b>')}</b> will choose 1 player at a time to form the teams.</p></section>` : ''}
+  ${x.sides ? SIDES() : `${x.pick ? `<section class="pickday"><h2>Teams are picked ${esc(x.pick)}</h2><p>Captains <b>${x.captains.map(esc).join('</b> and <b>')}</b> will choose 1 player at a time to form the teams.</p></section>` : ''}
   ${x.players.length ? `<section><h2>${R.ev && R.f.mode === 'd' ? 'Pairs' : 'Players'}</h2><p>${x.players.length} confirmed.</p>${roster(x.players, x.captains)}</section>` : ''}`}
   ${R.ev ? EV.chart({ order: matches().order, feed: matches().feed }, R.slots(matches()), true) : cupPyramid(R.standing({}), matches(), true)}
   <section><h2>${R.ev ? 'The format' : 'Points and how to win'}</h2>${R.ev ? `<p>${esc(formatLine(R))}</p><ul>${Sports.lines(R.f, R.f.best, R.f.bestF).filter(Boolean).map(l => `<li>${l}</li>`).join('')}</ul>` : `<p class="gist">${gist(R)}</p>${howPoints()}`}</section>
@@ -707,7 +716,7 @@ const INTRO = x => `${BANNER(x.data)}<div class="wrap intro">${who()}
 V.invite = main => {
   const k = id(), c = cup(), x = (SB.intro || {})[k] || {};
   const sides = !R.ev && isFinal(k), people = R.ev ? R.N.map(e => entrant(e)).filter(n => !/^(Player|Pair) \d+$/.test(n)) : listOfPlayers(k);
-  return INTRO({ data: posterData(k, c, 'invite', 0, KIND.invite), captains: x.captains || [], pick: x.pick, players: people, sides, save: save8(c) });
+  return INTRO({ data: posterData(k, c, 'invite', 0, KIND.invite), captains: c.caps || x.captains || [], pick: x.pick, players: people, sides, save: save8(c) });
 };
 const TABS = [['board', 'Scores'], ['round', 'Matches'], ['teams', 'Teams'], ['players', 'MVP'], ['rules', 'Rules']];
 function draw() {
@@ -878,7 +887,7 @@ const ACT = {
   finedit(m, d, e) {      // in Edit: keeps the names typed so far, then finalizes
     const k = F.id; if (!F.final) {
       if (F.f.n !== rulesOf(k).f.n) return toast('Save the new number of players first, then finalize.');
-      fixLeads(); if (JSON.stringify(F.t) !== F.t0) { for (const t of ['a', 'b']) save('c/' + k + '/teams/' + t, teamDoc(F.t[t])); F.t0 = JSON.stringify(F.t); }
+      fixLeads(); if (JSON.stringify(F.t) !== F.t0) { for (const t of ['a', 'b']) save('c/' + k + '/teams/' + t, teamDoc(F.t[t])); save('cups/' + k, follow({ ...cup(k) }, JSON.parse(F.t0), F.t, F.f.n)); F.t0 = JSON.stringify(F.t); }
     }
     ACT.finalize(0, 0, { id: k }); F.final = isFinal(k); force = true; draw(); force = false;
   },
@@ -949,6 +958,8 @@ const ACT = {
     if (old && !F.lock && JSON.stringify(f) !== JSON.stringify(Rules.clean(old.format))) { let n = 0; for (const p of every()) if (p.startsWith('c/' + k + '/matches/') && (doc(p).a || doc(p).b)) { save(p, {}); n++; } if (n) toast('The format changed, so the lineups were cleared.'); }
     if (!F.id && !/^\d{4}$/.test(F.code)) return toast('The code needs 4 digits.');
     fixLeads(); const code = F.id ? '' : F.code, now = F.t, was = F.t0 && JSON.parse(F.t0); let moved = false;
+    if (old && old.caps && !Rules.isEvent(f)) c.caps = old.caps;
+    if (was && !Rules.isEvent(f) && !Rules.isEvent(old.format)) follow(c, was, now, f.n);
     save('cups/' + k, c); if (!old && +F.live) save('settings/app', { current: k });
     if (Rules.isEvent(f)) {
       const size = f.mode === 'd' ? 2 : 1, x = old && Rules.isEvent(old.format) ? doc('c/' + k + '/teams/a') || {} : {}, same = old && Rules.typeOf(old.format) === Rules.typeOf(f) && Rules.clean(old.format).n === f.n;
@@ -1005,10 +1016,10 @@ document.addEventListener('change', ev => {
     if (k === 'type') { const was = F.f; F.f = Rules.preset(s.value, was.sport); if (Rules.isEvent(F.f)) relist(!Rules.isEvent(was) || was.mode !== F.f.mode); else if (Rules.isEvent(was) && !handPicked(F.id)) dividePool(false); }
     else if (k === 'sport') { const old = sport(F.f); F.f = Rules.isEvent(F.f) ? Rules.fit(Rules.preset(Rules.typeOf(F.f), s.value), readNames(F.pool).length) : Rules.clean({ ...F.f, sport: s.value, to: null, by: null, serve: null, cap: null, variant: null }); if (!F.id && F.name === old.event) F.name = sport(F.f).event; }
     else if (k === 'variant') F.f.variant = s.value;
+    else if (s.dataset.t) { const x = F.t[s.dataset.t], other = k === 'cap' ? 'vice' : 'cap', v = +s.value; if (x[other] === v) x[other] = x[k]; x[k] = v; }      // captain or vice captain, not the score cap below
     else if (k === 'cap') F.f = Rules.clean({ ...F.f, cap: +s.value ? null : 0 });
     else if (k === 'to') F.f = Rules.clean({ ...F.f, to: +s.value, cap: F.f.cap === 0 ? 0 : null });
     else if (k === 'best' && F.f.bestF === F.f.best) F.f.best = F.f.bestF = +s.value;
-    else if (k === 'cap' || k === 'vice') { const x = F.t[s.dataset.t], other = k === 'cap' ? 'vice' : 'cap', v = +s.value; if (x[other] === v) x[other] = x[k]; x[k] = v; }
     else if (s.dataset.r) F.f.rounds[+s.dataset.r][s.dataset.k] = +s.value; else if (['pairs', 'final', 'decider', 'third'].includes(k)) F.f[k] = s.value === '1'; else if (k in F.f) F.f[k] = +s.value; else F[k] = +s.value;
     if (F.f.type === 'gko' && k === 'n') F.f.groups = Math.max(2, Math.min(F.f.groups, Math.floor(F.f.n / 3)));
     fixLeads(); if (k === 'n' && !handPicked(F.id) && !Rules.isEvent(F.f) && readNames(F.pool).length) dividePool(false);
@@ -1059,6 +1070,10 @@ document.addEventListener('submit', async ev => {
   } catch { toast('Could not reach the server. Try again.'); }
   b.disabled = false;
 });
-document.addEventListener('focusout', () => setTimeout(draw));
+// Leaving a box redraws the page, but never between pressing a button and letting go, or that press would be lost.
+let pressed = false;
+document.addEventListener('pointerdown', () => { pressed = true; }, true);
+for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => { if (pressed) setTimeout(() => { pressed = false; draw(); }); }, true);
+document.addEventListener('focusout', () => setTimeout(() => { if (!pressed) draw(); }));
 route(); connect();
 }

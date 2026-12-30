@@ -131,7 +131,7 @@ p.big{font-size:60px!important;letter-spacing:.1em}
 .top2{position:relative;overflow:hidden;background:#17131a;color:#fff;padding:30px 16px 26px}.top2>div{max-width:1008px;margin:auto;display:grid;gap:6px}.top2 h1{font-size:clamp(36px,9vw,60px);font-weight:800;overflow-wrap:anywhere}.top2 p{font-size:17px}.top2 .now{font-size:20px;font-weight:700;margin-top:8px}.top2 .win{justify-self:start;background:var(--ball);color:#17131a;padding:6px 14px;border-radius:6px}
 .prog{height:8px;border-radius:4px;background:#fff3;margin-top:8px}.prog i{display:block;height:100%;border-radius:4px;background:var(--ball)}
 .side.n{grid-template-columns:1fr auto}
-.pyr{background:#17131a;color:#fff;margin:0 -16px;padding:22px 0 24px}.pyr>h2{padding:0 16px 16px}.pyr-x{overflow-x:auto;padding:0 6px 4px}
+.pyr{background:#17131a;color:#fff;margin:0 -16px;padding:22px 0 24px}.pyr>h2{padding:0 16px 16px}.pyr{container-type:inline-size}.pyr-x{padding:0 6px 4px}
 .apex{width:min(240px,60%);margin:auto;text-align:center;border:2px dashed #fff8;border-radius:8px;padding:8px 10px;display:grid}.apex b{font:700 22px/1.1 "Barlow Condensed","Arial Narrow",sans-serif}.apex.won{background:var(--ball);border:2px solid var(--ball);color:#17131a}
 .pr{display:flex}.pc{flex:1 1 0;display:flex;flex-direction:column;position:relative;padding:14px 2px 14px;align-items:center}.pr.last .pc{padding-bottom:0}
 .pc::before{content:"";position:absolute;top:0;left:50%;height:14px;border-left:2px solid #fff8;margin-left:-1px}
@@ -140,7 +140,14 @@ p.big{font-size:60px!important;letter-spacing:.1em}
 .pb span{display:flex;justify-content:space-between;align-items:center;gap:4px;border-top:1px solid #dcd6dd;padding-top:5px;overflow-wrap:anywhere}.pb u{text-decoration:none}.pb .won{font-weight:800}.pb .won b{background:var(--ball);border-radius:3px;padding:0 4px}.pb .out,.pb .tbd{color:#625b66;font-weight:500}.pb.on{box-shadow:0 0 0 3px var(--ball)}.pb.on small{color:#17131a;font-weight:700}
 .pb.bye{background:none;color:#fff;border:2px dashed #fff8}.pb.bye small,.pb.bye em{color:#d8d0da}.pb.bye em{font:500 12px/1.2 Barlow,system-ui,sans-serif}.pb.bye span{border-color:#fff5}
 .pr.last .pb{padding:6px 5px 7px;font-size:15.5px}.pr.last .pb span{gap:2px}.pr.last .pb small{font:500 13px/1.2 "Barlow Condensed","Arial Narrow",sans-serif}.pr.last .won b{padding:0 3px}
-.p3{display:flex;justify-content:center;padding:22px 16px 0}.swipe{padding:14px 16px 0;font-size:15px;color:#d8d0da}@media(min-width:1040px){.pyr{margin:0;border-radius:12px}}
+.p3{display:flex;justify-content:center;padding:22px 16px 0}.pb strong,.pb i{display:none}.pb i{font-style:normal}
+/* the whole pyramid always fits the screen: 8 matches side by side get small names, 16 get names that run upwards */
+.n16 .pb span b,.n16 .pb strong+span b{display:none}
+@container (max-width:760px){.pr .pb{font-size:15px;padding:4px 6px 5px;gap:4px}.pr .pb span{padding-top:4px}.apex{padding:5px 10px}.apex b{font-size:19px}.pc{padding-top:11px;padding-bottom:11px}.pc::before,.pr:not(.last) .pc::after{height:11px}
+.n8 .pc,.n16 .pc{padding-left:1px;padding-right:1px}.n8 .pb span b{display:none}.n8 .pb strong{display:block;font:700 12px/1.1 "Barlow Condensed","Arial Narrow",sans-serif}.n8 .pb strong+span,.n8 .pb span{padding-top:3px}
+.n8 .pb,.pr.last.n8 .pb{font-size:min(11.5px,2.9cqw);line-height:1.15;padding:3px 2px 4px 3px;gap:3px;border-radius:4px;letter-spacing:-.01em}.n8 .pb small,.pr.last.n8 .pb small{font:500 10.5px/1.2 "Barlow Condensed","Arial Narrow",sans-serif}.n8 .pb.bye em{font-size:10px}.n8 .pb .won,.n16 .pb .won{background:var(--ball)}.n8 .pb .won{font-weight:600}
+.pr.n16 .pb{writing-mode:vertical-rl;transform:rotate(180deg);flex-direction:column;font-size:11px;line-height:1;padding:4px 1px;gap:1px;border-radius:3px;justify-content:center}.n16 .pb small,.n16 .pb em,.n16 .pb br,.n16 .pb strong{display:none}.n16 .pb i{display:inline}.n16 .pb span,.n16 .pb.bye span{border:0;padding:2px 0;white-space:nowrap;justify-content:flex-end}}
+@media(min-width:1040px){.pyr{margin:0;border-radius:12px}}
 .rrs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:26px 28px;margin-top:14px}
 .ties{display:grid;margin-top:6px}.tie{display:grid;grid-template-columns:1fr 52px 1fr;gap:8px;align-items:center;min-height:46px;padding:7px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none;line-height:1.2;overflow-wrap:anywhere}.tie span:last-child{text-align:right}.tie b{text-align:center;font-variant-numeric:tabular-nums}.tie .won{font-weight:700}.tie .out{color:var(--dim)}.tie.on b{background:var(--ball);color:#17131a;border-radius:4px}
 .thru td:first-child{box-shadow:inset 4px 0 var(--ball);padding-left:10px}
@@ -169,11 +176,11 @@ body:has(.ump) #toast{bottom:auto;top:58px}
 <nav id="nav" aria-label="Sections"></nav>
 <div id="over"></div>
 <div id="toast" role="status"></div>
-<script src="sports.js?v=1798641043"></script>
-<script src="rules.js?v=1798641043"></script>
-<script src="events.js?v=1798641043"></script>
-<script src="config.js?v=1798641043"></script>
-<script src="poster.js?v=1798641043"></script>
-<script src="app.js?v=1798641043"></script>
+<script src="sports.js?v=1798645147"></script>
+<script src="rules.js?v=1798645147"></script>
+<script src="events.js?v=1798645147"></script>
+<script src="config.js?v=1798645147"></script>
+<script src="poster.js?v=1798645147"></script>
+<script src="app.js?v=1798645147"></script>
 </body>
 </html>

@@ -244,18 +244,18 @@ const EV = {
   // The knockout as a pyramid: the winner on top, the final below, and the first round along the bottom.
   pyramid(D, S) {
     if (!R.rounds) return '';
-    const s = R.standing(D), base = 2 ** (R.rounds - 1), two = R.f.mode === 'd';
-    const nm = x => x.bye ? '' : Number.isInteger(x.e) ? (two ? entrant(x.e).split(' & ').map(esc).join('<br>') : esc(entrant(x.e))) : /Group/.test(x.text) ? x.text.replace(/^(\w+) of (Group \w)$/, (_, p, g) => g + (p === 'Second' ? ' second' : ' winner')) : 'To be decided';
+    const s = R.standing(D), two = R.f.mode === 'd';
+    const nm = x => x.bye ? '' : Number.isInteger(x.e) ? (two ? entrant(x.e).split(' & ').map(esc).join('<i> &amp; </i><br>') : esc(entrant(x.e))) : /Group/.test(x.text) ? x.text.replace(/^(\w+) of (Group \w)$/, (_, p, g) => g + (p === 'Second' ? ' second' : ' winner')) : 'To be decided';
     const box = m => {
       const d = D[m.id] || {}, w = R.winner(d), live = d.status === 'live', t0 = R.tally(d.games), go = `href="#round-${m.stage + 1}"`;
       if (m.bye) return `<a class="pb bye" ${go}><small>No match</small>${S[m.id].filter(x => !x.bye).map(x => `<span>${nm(x)}</span>`).join('')}<em>Goes through</em></a>`;
-      return `<a class="pb${live ? ' on' : ''}" ${go}><small>${live ? 'Live now' : /match/.test(m.label) ? 'Match ' + (m.i + 1) : title(m)}</small>${S[m.id].map((x, i) => { const t = 'ab'[i]; return `<span class="${w === t ? 'won' : w ? 'out' : ''}${Number.isInteger(x.e) ? '' : ' tbd'}"><u>${nm(x)}</u><b>${w ? d['s' + t] : live ? (m.best > 1 ? t0[i] : d['s' + t]) : ''}</b></span>`; }).join('')}</a>`;
+      return `<a class="pb${live ? ' on' : ''}" ${go}><small>${live ? 'Live now' : /match/.test(m.label) ? 'Match ' + (m.i + 1) : title(m)}</small>${w || live ? `<strong>${[0, 1].map(i => w ? d['s' + 'ab'[i]] : m.best > 1 ? t0[i] : d['s' + 'ab'[i]]).join('–')}</strong>` : ''}${S[m.id].map((x, i) => { const t = 'ab'[i]; return `<span class="${w === t ? 'won' : w ? 'out' : ''}${Number.isInteger(x.e) ? '' : ' tbd'}"><u>${nm(x)}</u><b>${w ? d['s' + t] : live ? (m.best > 1 ? t0[i] : d['s' + t]) : ''}</b></span>`; }).join('')}</a>`;
     };
     const rows = Array.from({ length: R.rounds }, (_, k) => R.rounds - k).map(r => { const ms = (r === 1 ? R.first : R.MATCHES.filter(m => m.ko === r && !m.third)).slice().sort((x, y) => x.i - y.i);
-      return `<div class="pr${r === 1 ? ' last' : ''}">${ms.map(m => `<div class="pc">${box(m)}</div>`).join('')}</div>`; }).join('');
+      return `<div class="pr n${ms.length}${r === 1 ? ' last' : ''}">${ms.map(m => `<div class="pc">${box(m)}</div>`).join('')}</div>`; }).join('');
     const third = R.byId.k3rd;
-    return `<section class="pyr"><h2>${s.champ ? 'How it was won' : 'Road to the final'}</h2><div class="pyr-x" id="pyr"><div style="min-width:${base * 92}px"><div class="apex${s.champ ? ' won' : ''}"><small>${s.champ ? 'Champion' + (two ? 's' : '') : 'Winner'}</small><b>${s.champ ? esc(entrant(s.top[0])) : 'To be decided'}</b></div>${rows}</div></div>
-    ${base > 4 ? '<p class="swipe">Swipe sideways to see every match.</p>' : ''}${third ? `<div class="p3">${box(third)}</div>` : ''}</section>`;
+    return `<section class="pyr"><h2>${s.champ ? 'How it was won' : 'Road to the final'}</h2><div class="pyr-x"><div><div class="apex${s.champ ? ' won' : ''}"><small>${s.champ ? 'Champion' + (two ? 's' : '') : 'Winner'}</small><b>${s.champ ? esc(entrant(s.top[0])) : 'To be decided'}</b></div>${rows}</div></div>
+    ${third ? `<div class="p3">${box(third)}</div>` : ''}</section>`;
   },
   // Everyone against everyone: each match as one line.
   ties(ms, D, S) {
@@ -267,7 +267,9 @@ const EV = {
     return `<table><thead><tr><th>${R.f.mode === 'd' ? 'Pair' : 'Player'}</th><th>Won–lost</th><th>${R.f.best > 1 ? partsWord() : 'Matches'}</th><th>Match points</th></tr></thead><tbody>${R.table(D, g).map((x, i) => `<tr${R.f.type === 'gko' && done && i < R.f.adv ? ' class="thru"' : ''}><td>${i + 1}. ${esc(entrant(x.e))}</td><td>${x.w}–${x.l}</td><td>${x.gw}–${x.gl}</td><td><b>${x.mp}</b></td></tr>`).join('')}</tbody></table>`;
   },
   // The match tie-ups for this type of tournament.
-  chart(D, S) {
+  // `pre`: before the start, so no empty tables, and nothing to tap through to.
+  chart(D, S, pre) {
+    if (pre) return EV.chart(D, S).replace(/<a (class="(?:pb|tie)[^"]*") href="[^"]*"/g, '<div $1').replace(/<\/a>/g, '</div>').replace(/<section><h2>Table<\/h2>.*?<\/section>/s, '').replace(/<table>.*?<\/table>/gs, '');
     if (R.f.type === 'ko') return EV.pyramid(D, S);
     if (R.f.type === 'rr') return `<section><h2>Table</h2>${EV.table(D, 0)}</section><section><h2>All matches</h2><div class="rrs">${R.stages.map((x, r) => { const ms = R.MATCHES.filter(m => m.stage === r), out = R.N.find(s => !ms.some(m => m.seeds.includes(s))), o = matches().order; return `<div><h3>${x}</h3>${EV.ties(ms, D, S)}${out === undefined ? '' : `<p class="dim">Sits out: ${esc(entrant(Array.isArray(o) && o.length === R.f.n ? o[out] : out))}</p>`}</div>`; }).join('')}</div></section>`;
     const groups = `<section><h2>Groups</h2><div class="rrs">${R.groups.map((_, g) => `<div><h3>Group ${R.letter(g)}</h3>${EV.table(D, g)}${EV.ties(R.MATCHES.filter(m => m.g === g), D, S)}</div>`).join('')}</div></section>`;
@@ -594,9 +596,7 @@ function paint(id, html) {
   const f = document.activeElement, box = $(id);
   if (f && (/INPUT|TEXTAREA/.test(f.tagName) || (f.tagName === 'SELECT' && !force)) && box.contains(f) && shown[id]) return;   // never rebuild a box being typed in
   const keep = f && box.contains(f) && f.id, y = box.firstElementChild && box.firstElementChild.scrollTop;
-  const was = $('pyr') && box.contains($('pyr')) ? $('pyr').scrollLeft : -1;
   box.innerHTML = html; shown[id] = html;
-  if (id === 'view' && $('pyr')) $('pyr').scrollLeft = was >= 0 ? was : ($('pyr').scrollWidth - $('pyr').clientWidth) / 2;     // the final starts in the middle
   if (keep && $(keep)) $(keep).focus({ preventScroll: true });
   if (y && box.firstElementChild) box.firstElementChild.scrollTop = y;
 }
@@ -618,6 +618,7 @@ const BANNER = p => `<div class="bn"><div class="bn-p"><img src="${p.art}" width
 const INTRO = x => `${BANNER(x.data)}<div class="wrap intro">${me || practice ? who() : ''}
   ${x.sides ? SIDES(x.captains) : `${x.pick ? `<section class="pickday"><h2>Teams are picked ${esc(x.pick)}</h2><p>Captains <b>${x.captains.map(esc).join('</b> and <b>')}</b> will choose 1 player at a time to form the teams.</p></section>` : ''}
   ${x.players.length ? `<section><h2>${R.ev && R.f.mode === 'd' ? 'Pairs' : 'Players'}</h2><p>${x.players.length} confirmed.</p>${roster(x.players, x.captains)}</section>` : ''}`}
+  ${R.ev ? EV.chart({ order: matches().order }, R.slots(matches()), true) : ''}
   <section><h2>${R.ev ? 'The format' : 'Points and how to win'}</h2>${R.ev ? `<p>${esc(formatLine(R))}</p><ul>${Sports.lines(R.f, R.f.best, R.f.bestF).filter(Boolean).map(l => `<li>${l}</li>`).join('')}</ul>` : `<p class="gist">${gist(R)}</p>${howPoints()}`}</section>
   ${x.save || ''}${me || practice || !ready() ? '' : `<p><button class="btn" id="in" data-go="signin">${R.ev ? 'Scorer' : 'Captain'} sign in</button></p>`}${x.more ? '<p><a class="btn" href="#cups">All tournaments</a></p>' : ''}</div>`;
 // The invite page of any tournament. It uses what is saved in Admin, so a new date, time or venue shows everywhere.

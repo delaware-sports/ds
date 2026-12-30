@@ -383,7 +383,7 @@ const V = {
   },
   teams() {
     if (R.ev) return EV.teams();
-    if (!canWrite && ready() && !teamsShown(id())) { const p = listOfPlayers(id()); return `<div class="wrap"><div><h2>Players</h2><p>${p.length ? p.length + ' confirmed. ' : ''}The teams are not final yet.</p></div>${roster(p)}</div>`; }
+    if (!canWrite && ready() && !teamsShown(id())) { const p = listOfPlayers(id()); return `<div class="wrap"><div><h2>Players</h2><p>${p.length ? soFar(p.length) + ' ' : ''}The teams are not final yet.</p></div>${roster(p)}</div>`; }
     const fin = isFinal(id());
     return `<div class="wrap">${poolList()}<div><h2>Teams</h2><p class="dim">${R.f.n} players a side.${canWrite ? ' Names save when you leave the box and update everywhere.' : ''}${canWrite && !admin() ? ' You can change your own team.' : ''}</p></div>${canWrite && !started(id()) || canWrite && fin ? `<p class="sum">${fin ? '<b>The teams are final.</b> Players are locked' + (admin() ? '.' : ' until the admin unfinalizes them.') + ' Team names can still change.' : '<b>The teams are not final.</b> ' + (isOn(id()) ? '' : 'Others see only the player names' + (admin() ? '.' : ' until the admin finalizes them.'))}</p>` : ''}${admin() && canWrite ? `<div class="row"><button class="btn" id="cl" data-act="links" data-id="${id()}">Captain code</button><button class="btn" id="cc" data-act="editcup" data-id="${id()}">Change captains</button></div>` : ''}<div class="two">${['a', 'b'].map(t => `<section class="team ${t}"><label>Team<input id="tn-${t}" data-team="${t}" maxlength="24" autocomplete="off" placeholder="Team ${COLOR[t]}" value="${esc(team(t).name || '')}"${mine2(t) ? off() : ' disabled'}></label>${R.N.map(i => `<label><span>Player ${i + 1}${badge(t, i) ? `<small>${badge(t, i)}</small>` : ''}</span><input id="p-${t}${i}" data-team="${t}" data-i="${i}" maxlength="24" autocomplete="off" list="pool" placeholder="${COLOR[t]} ${i + 1}" value="${esc((team(t).players || [])[i] || '')}"${mine2(t) && !fin ? off() : ' disabled'}></label>`).join('')}</section>`).join('')}</div>${admin() && canWrite && (fin || !started(id())) ? `<button class="btn main go" id="fz" data-act="finalize" data-id="${id()}">${fin ? 'Unfinalize teams' : 'Finalize teams'}</button>` : ''}</div>`;
   },
@@ -697,7 +697,8 @@ const beforeStart = () => inviting(id());
 const LOADING = () => `<div class="wait"><img src="smash-photo.jpg" width="1080" height="540" alt=""><p>${late ? 'The page cannot reach the tournament yet. Still trying.' : 'Loading'}</p></div>`;
 const roster = (p, caps = []) => `<ol class="roster" style="grid-template-rows:repeat(${Math.ceil(p.length / 2)},auto)">${p.map(x => `<li><span>${esc(x)}</span>${caps.includes(x) ? '<b>Captain</b>' : ''}</li>`).join('')}</ol>`;
 // Any upcoming team cup shows its list of players until the teams are final.
-const lineupSoon = () => { const p = teamsShown(id()) || R.ev ? [] : listOfPlayers(id()); return p.length ? `<section><h2>Players</h2><p>${p.length} confirmed. The teams are not final yet.</p>${roster(p)}</section>` : ''; };
+const lineupSoon = () => { const p = teamsShown(id()) || R.ev ? [] : listOfPlayers(id()); return p.length ? `<section><h2>Players</h2><p>${soFar(p.length)} The teams are not final yet.</p>${roster(p)}</section>` : ''; };
+const soFar = (n, w = 'player') => `${n} ${w}${n === 1 ? '' : 's'} so far.`;
 const SIDES = () => `<section><h2>The teams</h2><div class="sides">${['a', 'b'].map(t => `<div class="${t}"><h3>${esc(tname(t))}</h3><ol>${R.N.map(i => `<li>${esc(pname(t, i))}${leads(team(t))[0] === i ? '\u00a0<b title="Captain" aria-label="Captain">C</b>' : ''}</li>`).join('')}</ol></div>`).join('')}</div></section>`;
 // The same banner as the shareable picture, but as ordinary page content, so it is there at once and never waits for a drawing.
 const BANNER = p => `<div class="bn"><div class="bn-p"><img src="${p.art}" width="1080" height="540" alt="" decoding="sync">${p.word ? `<b>${esc(p.word)}</b>` : ''}</div>
@@ -708,7 +709,7 @@ const BANNER = p => `<div class="bn"><div class="bn-p"><img src="${p.art}" width
   <p class="bn-l">Live scores: ${esc(p.link)}</p></div>`;
 const INTRO = x => `${BANNER(x.data)}<div class="wrap intro">${who()}
   ${x.sides ? SIDES() : `${x.pick ? `<section class="pickday"><h2>Teams are picked ${esc(x.pick)}</h2><p>Captains <b>${x.captains.map(esc).join('</b> and <b>')}</b> will choose 1 player at a time to form the teams.</p></section>` : ''}
-  ${x.players.length ? `<section><h2>${R.ev && R.f.mode === 'd' ? 'Pairs' : 'Players'}</h2><p>${x.players.length} confirmed.</p>${roster(x.players, x.captains)}</section>` : ''}`}
+  ${x.players.length ? `<section><h2>${R.ev && R.f.mode === 'd' ? 'Pairs' : 'Players'}</h2><p>${soFar(x.players.length, R.ev && R.f.mode === 'd' ? 'pair' : 'player')}</p>${roster(x.players, x.captains)}</section>` : ''}`}
   ${R.ev ? EV.chart({ order: matches().order, feed: matches().feed }, R.slots(matches()), true) : cupPyramid(R.standing({}), matches(), true)}
   <section><h2>${R.ev ? 'The format' : 'Points and how to win'}</h2>${R.ev ? `<p>${esc(formatLine(R))}</p><ul>${Sports.lines(R.f, R.f.best, R.f.bestF).filter(Boolean).map(l => `<li>${l}</li>`).join('')}</ul>` : `<p class="gist">${gist(R)}</p>${howPoints()}`}</section>
   ${x.save || ''}</div>`;

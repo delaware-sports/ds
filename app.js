@@ -320,7 +320,9 @@ const EV = {
   }
 };
 // The team cup on one screen: round 1 along the bottom, each round above it worth more, and the cup on top.
-function cupPyramid(s, D) {
+// `pre`: on the invite. Nothing to tap, and no names until the teams are final.
+function cupPyramid(s, D, pre) {
+  if (pre && !teamsShown(id())) D = {};
   const box = m => {
     const d = D[m.id] || {}, w = R.winner(d), live = d.status === 'live';
     const half = t => `<span class="${t}${w === t ? ' won' : w ? ' out' : ''}">${d[t] && d[t].length ? d[t].map(i => esc(pname(t, i))).join('<br>') : 'To pick'}</span>`;
@@ -328,9 +330,10 @@ function cupPyramid(s, D) {
   };
   const row = r => {
     const ms = R.MATCHES.filter(m => m.round === r), sum = t => ms.reduce((n, m) => n + (R.winner(D[m.id]) === t ? m.pts : 0), 0), cols = Math.min(6, ms.length);
-    return `<div class="cr" style="--w:${Math.round((100 - 14 * (r - 1) / Math.max(1, R.last - 1)) * (r === R.last && cols < 6 ? .88 : 1))}%"><h3>${rname(r)}<small>${pl(R.f.rounds[r - 1].p, 'point')} each</small><b><i class="a">${sum('a')}</i> – <i class="b">${sum('b')}</i></b></h3><div style="grid-template-columns:repeat(${cols},1fr)">${ms.map(box).join('')}</div></div>`;
+    return `<div class="cr" style="--w:${Math.round((100 - 14 * (r - 1) / Math.max(1, R.last - 1)) * (r === R.last && cols < 6 ? .88 : 1))}%"><h3>${rname(r)}<small>${pl(R.f.rounds[r - 1].p, 'point')} each</small>${pre ? '' : `<b><i class="a">${sum('a')}</i> – <i class="b">${sum('b')}</i></b>`}</h3><div style="grid-template-columns:repeat(${cols},1fr)">${ms.map(box).join('')}</div></div>`;
   };
-  return `<section class="pyr cup"><h2>Road to the cup</h2><div class="pyr-x"><div class="apex${s.champ ? ' won' : ''}"><small>${s.champ ? 'Champions' : 'The cup'}</small><b>${s.champ ? esc(tname(s.champ)) : s.shared ? 'Shared' : 'First to ' + R.need + ' points'}</b></div>${R.f.rounds.map((_, i) => row(R.last - i)).join('')}</div><p>S is singles, D is doubles. ${esc(tname('a'))} on top, ${esc(tname('b'))} below. The winner is filled in.</p></section>`;
+  const html = `<section class="pyr cup"><h2>Road to the cup</h2><div class="pyr-x"><div class="apex${s.champ ? ' won' : ''}"><small>${s.champ ? 'Champions' : 'The cup'}</small><b>${s.champ ? esc(tname(s.champ)) : s.shared ? 'Shared' : 'First to ' + R.need + ' points'}</b></div>${R.f.rounds.map((_, i) => row(R.last - i)).join('')}</div><p>S is singles, D is doubles. ${teamsShown(id()) ? esc(tname('a')) + ' on top, ' + esc(tname('b')) : 'Red on top, Blue'} below. ${pre ? 'Names show here once the teams are final and the lineups are set.' : 'The winner is filled in.'}</p></section>`;
+  return pre ? html.replace(/<a (class="cb[^"]*") href="[^"]*" aria-label="[^"]*"/g, '<div $1').replace(/<\/a>/g, '</div>') : html;
 }
 const V = {
   none() { return `<div class="table"><section class="half a"></section><section class="half b"></section><div class="net"></div><h1>${SITE}</h1><p class="say">${admin() ? 'Create the tournament to get started' : 'The next tournament will show up here'}</p></div><div class="wrap">${admin() ? '<div class="row"><button class="btn main" id="new" data-act="newcup">Create a tournament</button></div>' : ''}${who()}</div>`; },
@@ -634,7 +637,7 @@ const BANNER = p => `<div class="bn"><div class="bn-p"><img src="${p.art}" width
 const INTRO = x => `${BANNER(x.data)}<div class="wrap intro">${me || practice ? who() : ''}
   ${x.sides ? SIDES(x.captains) : `${x.pick ? `<section class="pickday"><h2>Teams are picked ${esc(x.pick)}</h2><p>Captains <b>${x.captains.map(esc).join('</b> and <b>')}</b> will choose 1 player at a time to form the teams.</p></section>` : ''}
   ${x.players.length ? `<section><h2>${R.ev && R.f.mode === 'd' ? 'Pairs' : 'Players'}</h2><p>${x.players.length} confirmed.</p>${roster(x.players, x.captains)}</section>` : ''}`}
-  ${R.ev ? EV.chart({ order: matches().order }, R.slots(matches()), true) : ''}
+  ${R.ev ? EV.chart({ order: matches().order }, R.slots(matches()), true) : cupPyramid(R.standing({}), matches(), true)}
   <section><h2>${R.ev ? 'The format' : 'Points and how to win'}</h2>${R.ev ? `<p>${esc(formatLine(R))}</p><ul>${Sports.lines(R.f, R.f.best, R.f.bestF).filter(Boolean).map(l => `<li>${l}</li>`).join('')}</ul>` : `<p class="gist">${gist(R)}</p>${howPoints()}`}</section>
   ${x.save || ''}${me || practice || !ready() ? '' : `<p><button class="btn" id="in" data-go="signin">${R.ev ? 'Scorer' : 'Captain'} sign in</button></p>`}${x.more ? '<p><a class="btn" href="#cups">All tournaments</a></p>' : ''}</div>`;
 // The invite page of any tournament. It uses what is saved in Admin, so a new date, time or venue shows everywhere.

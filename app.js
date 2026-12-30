@@ -576,7 +576,7 @@ const teamDoc = x => ({ name: x.name.trim(), players: x.players.map(p => p.trim(
 // The public player list and captains follow what Edit changes in the teams: a renamed player is renamed there too, a new one is added.
 function follow(c, was, now, n) {
   const list = (c.pool || []).slice(), at = x => ['a', 'b'].flatMap(t => x[t].players.slice(0, n).map(p => p.trim())), old = at(was), cur = at(now), low = p => p.toLowerCase(), has = (l, p) => l.some(q => low(q) === low(p));
-  if (list.length) cur.forEach((p, i) => { if (!p || has(list, p)) return; const o = old[i], j = o && !has(cur, o) ? list.findIndex(q => low(q) === low(o)) : -1; if (j >= 0) list[j] = p; else list.push(p); });
+  if (list.length) cur.forEach((p, i) => { const o = old[i]; if (!p || p === o || has(old, p) || has(list, p)) return; const j = o && !has(cur, o) ? list.findIndex(q => low(q) === low(o)) : -1; if (j >= 0) list[j] = p; else list.push(p); });
   if (list.length && list.length <= 40) c.pool = list;
   const lead = x => ['a', 'b'].map(t => x[t].players[x[t].cap].trim()), y = lead(now);
   if (lead(was).join('|') !== y.join('|') && y.every(Boolean)) c.caps = y;

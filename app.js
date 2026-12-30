@@ -263,7 +263,9 @@ const EV = {
     const rows = R.layout(D).map((ms, k) => { const r = R.rounds - k;
       return `<div class="pr n${ms.length}${r === 1 ? ' last' : ''}">${ms.map(m => `<div class="pc">${box(m)}</div>`).join('')}</div>`; }).join('');
     const third = R.byId.k3rd;
-    return `<section class="pyr"><h2>${s.champ ? 'How it was won' : 'Road to the final'}</h2><div class="pyr-x"><div><div class="apex${s.champ ? ' won' : ''}"><small>${s.champ ? 'Champion' + (two ? 's' : '') : 'Winner'}</small><b>${s.champ ? esc(entrant(s.top[0])) : 'To be decided'}</b></div>${rows}</div></div>
+    // Groups then knockout: every group match is the bottom level, one column for each group.
+    const base = edit || !R.groups.length ? '' : `<div class="pg">${R.groups.map((_, g) => `<div><h3>Group ${R.letter(g)}</h3>${EV.ties(R.MATCHES.filter(m => m.g === g), D, S)}</div>`).join('')}</div>`;
+    return `<section class="pyr"><h2>${s.champ ? 'How it was won' : 'Road to the final'}</h2><div class="pyr-x"><div><div class="apex${s.champ ? ' won' : ''}"><small>${s.champ ? 'Champion' + (two ? 's' : '') : 'Winner'}</small><b>${s.champ ? esc(entrant(s.top[0])) : 'To be decided'}</b></div>${rows}${base}</div></div>
     ${third ? `<div class="p3">${box(third)}</div>` : ''}${edit ? '' : redrawBtn(D)}</section>`;
   },
   // Everyone against everyone: each match as one line.
@@ -286,11 +288,10 @@ const EV = {
   // The match tie-ups for this type of tournament.
   // `pre`: before the start, so no empty tables, and nothing to tap through to.
   chart(D, S, pre) {
-    if (pre) return EV.chart(D, S).replace(/<div class="redraw">.*?<\/div>/, '').replace(/<a (class="(?:pb|tie)[^"]*") href="[^"]*"/g, '<div $1').replace(/<\/a>/g, '</div>').replace(/<section><h2>Table<\/h2>.*?<\/section>/s, '').replace(/<table>.*?<\/table>/gs, '');
+    if (pre) return EV.chart(D, S).replace(/<div class="redraw">.*?<\/div>/, '').replace(/<a (class="(?:pb|tie)[^"]*") href="[^"]*"/g, '<div $1').replace(/<\/a>/g, '</div>').replace(/<section><h2>Table<\/h2>.*?<\/section>/s, '').replace(/<section class="gt">.*?<\/section>/s, '').replace(/<table>.*?<\/table>/gs, '');
     if (R.f.type === 'ko') return EV.pyramid(D, S);
     if (R.f.type === 'rr') return EV.grid(D, S) + `<section><h2>Table</h2>${EV.table(D, 0)}</section><section><h2>All matches</h2><div class="rrs">${R.stages.map((x, r) => { const ms = R.MATCHES.filter(m => m.stage === r), out = R.N.find(e => !ms.some(m => S[m.id].some(x => x.e === e))); return `<div><h3>${x}</h3>${EV.ties(ms, D, S)}${out === undefined ? '' : `<p class="dim">Sits out: ${esc(entrant(out))}</p>`}</div>`; }).join('')}</div></section>`;
-    const groups = `<section><h2>Groups</h2><div class="rrs">${R.groups.map((_, g) => `<div><h3>Group ${R.letter(g)}</h3>${EV.table(D, g)}${EV.ties(R.MATCHES.filter(m => m.g === g), D, S)}</div>`).join('')}</div></section>`;
-    return R.groups.every((_, g) => R.groupDone(D, g)) ? EV.pyramid(D, S) + groups : groups + EV.pyramid(D, S);
+    return EV.pyramid(D, S) + `<section class="gt"><h2>Group tables</h2><div class="rrs">${R.groups.map((_, g) => `<div><h3>Group ${R.letter(g)}</h3>${EV.table(D, g)}</div>`).join('')}</div></section>`;
   },
   board(D) {
     const c = cup(), s = R.standing(D), S = R.slots(D), live = R.MATCHES.filter(m => (D[m.id] || {}).status === 'live');

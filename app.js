@@ -266,12 +266,20 @@ const EV = {
     const done = R.groupDone(D, g);
     return `<table><thead><tr><th>${R.f.mode === 'd' ? 'Pair' : 'Player'}</th><th>Won–lost</th><th>${R.f.best > 1 ? partsWord() : 'Matches'}</th><th>Match points</th></tr></thead><tbody>${R.table(D, g).map((x, i) => `<tr${R.f.type === 'gko' && done && i < R.f.adv ? ' class="thru"' : ''}><td>${i + 1}. ${esc(entrant(x.e))}</td><td>${x.w}–${x.l}</td><td>${x.gw}–${x.gl}</td><td><b>${x.mp}</b></td></tr>`).join('')}</tbody></table>`;
   },
+  // A round robin on one screen: read across a row for one player or pair. The round until it is played, then the score.
+  grid(D, S) {
+    const o = matches().order, ord = Array.isArray(o) && o.length === R.f.n ? o : R.N, two = R.f.mode === 'd', short = e => two ? entrant(e).split(' & ').map(esc).join('<br>') : esc(entrant(e)), at2 = {};
+    for (const m of R.MATCHES) { const [x, y] = S[m.id].map(z => z.e); at2[x + '-' + y] = [m, 0]; at2[y + '-' + x] = [m, 1]; }
+    const cell = (x, y) => { if (x === y) return '<td class="me"></td>'; const [m, i] = at2[x + '-' + y], d = D[m.id] || {}, w = R.winner(d), live = d.status === 'live', t = R.tally(d.games), v = w || m.best === 1 ? [d.sa, d.sb] : t;
+      return w || live ? `<td class="${live ? 'on' : (w === 'a') === !i ? 'win' : 'loss'}">${v[i]}–${v[1 - i]}</td>` : `<td>R${m.stage + 1}</td>`; };
+    return `<section class="pyr rgs"><h2>Who plays who</h2><div class="pyr-x"><table class="rg${R.f.n > 8 ? ' many' : ''}"><thead><tr><th></th>${ord.map((_, i) => `<th scope="col">${i + 1}</th>`).join('')}</tr></thead><tbody>${ord.map((x, i) => `<tr><th scope="row"><b>${i + 1}</b><span>${short(x)}</span></th>${ord.map(y => cell(x, y)).join('')}</tr>`).join('')}</tbody></table></div><p>R1 means round 1. After a match, its score shows here: <b class="win">won</b> or <b class="loss">lost</b>, reading across the row.</p></section>`;
+  },
   // The match tie-ups for this type of tournament.
   // `pre`: before the start, so no empty tables, and nothing to tap through to.
   chart(D, S, pre) {
     if (pre) return EV.chart(D, S).replace(/<a (class="(?:pb|tie)[^"]*") href="[^"]*"/g, '<div $1').replace(/<\/a>/g, '</div>').replace(/<section><h2>Table<\/h2>.*?<\/section>/s, '').replace(/<table>.*?<\/table>/gs, '');
     if (R.f.type === 'ko') return EV.pyramid(D, S);
-    if (R.f.type === 'rr') return `<section><h2>Table</h2>${EV.table(D, 0)}</section><section><h2>All matches</h2><div class="rrs">${R.stages.map((x, r) => { const ms = R.MATCHES.filter(m => m.stage === r), out = R.N.find(s => !ms.some(m => m.seeds.includes(s))), o = matches().order; return `<div><h3>${x}</h3>${EV.ties(ms, D, S)}${out === undefined ? '' : `<p class="dim">Sits out: ${esc(entrant(Array.isArray(o) && o.length === R.f.n ? o[out] : out))}</p>`}</div>`; }).join('')}</div></section>`;
+    if (R.f.type === 'rr') return EV.grid(D, S) + `<section><h2>Table</h2>${EV.table(D, 0)}</section><section><h2>All matches</h2><div class="rrs">${R.stages.map((x, r) => { const ms = R.MATCHES.filter(m => m.stage === r), out = R.N.find(s => !ms.some(m => m.seeds.includes(s))), o = matches().order; return `<div><h3>${x}</h3>${EV.ties(ms, D, S)}${out === undefined ? '' : `<p class="dim">Sits out: ${esc(entrant(Array.isArray(o) && o.length === R.f.n ? o[out] : out))}</p>`}</div>`; }).join('')}</div></section>`;
     const groups = `<section><h2>Groups</h2><div class="rrs">${R.groups.map((_, g) => `<div><h3>Group ${R.letter(g)}</h3>${EV.table(D, g)}${EV.ties(R.MATCHES.filter(m => m.g === g), D, S)}</div>`).join('')}</div></section>`;
     return R.groups.every((_, g) => R.groupDone(D, g)) ? EV.pyramid(D, S) + groups : groups + EV.pyramid(D, S);
   },
@@ -311,6 +319,19 @@ const EV = {
     ${R.groups.length ? `<section><h3>Table order</h3>${li(['A win is 2 match points, a played loss is 1 and a walkover loss is 0.', `If players are level, only the matches between them count: match points, then the ratio of ${sport().part}s won to lost, then of ${sport().unit}s.`, 'Still level? The seeding decides.'])}</section>` : ''}</div></div>`;
   }
 };
+// The team cup on one screen: round 1 along the bottom, each round above it worth more, and the cup on top.
+function cupPyramid(s, D) {
+  const box = m => {
+    const d = D[m.id] || {}, w = R.winner(d), live = d.status === 'live';
+    const half = t => `<span class="${t}${w === t ? ' won' : w ? ' out' : ''}">${d[t] && d[t].length ? d[t].map(i => esc(pname(t, i))).join('<br>') : 'To pick'}</span>`;
+    return `<a class="cb${live ? ' on' : ''}" href="#round-${m.round}" aria-label="${title(m)}${w ? ', won by ' + esc(tname(w)) : live ? ', live' : ''}"><small>${m.kind.toUpperCase()}${m.n}${d.status ? ` <b>${d.sa}–${d.sb}</b>` : ''}</small>${half('a')}${half('b')}</a>`;
+  };
+  const row = r => {
+    const ms = R.MATCHES.filter(m => m.round === r), sum = t => ms.reduce((n, m) => n + (R.winner(D[m.id]) === t ? m.pts : 0), 0), cols = Math.min(6, ms.length);
+    return `<div class="cr" style="--w:${Math.round((100 - 14 * (r - 1) / Math.max(1, R.last - 1)) * (r === R.last && cols < 6 ? .88 : 1))}%"><h3>${rname(r)}<small>${pl(R.f.rounds[r - 1].p, 'point')} each</small><b><i class="a">${sum('a')}</i> – <i class="b">${sum('b')}</i></b></h3><div style="grid-template-columns:repeat(${cols},1fr)">${ms.map(box).join('')}</div></div>`;
+  };
+  return `<section class="pyr cup"><h2>Road to the cup</h2><div class="pyr-x"><div class="apex${s.champ ? ' won' : ''}"><small>${s.champ ? 'Champions' : 'The cup'}</small><b>${s.champ ? esc(tname(s.champ)) : s.shared ? 'Shared' : 'First to ' + R.need + ' points'}</b></div>${R.f.rounds.map((_, i) => row(R.last - i)).join('')}</div><p>S is singles, D is doubles. ${esc(tname('a'))} on top, ${esc(tname('b'))} below. The winner is filled in.</p></section>`;
+}
 const V = {
   none() { return `<div class="table"><section class="half a"></section><section class="half b"></section><div class="net"></div><h1>${SITE}</h1><p class="say">${admin() ? 'Create the tournament to get started' : 'The next tournament will show up here'}</p></div><div class="wrap">${admin() ? '<div class="row"><button class="btn main" id="new" data-act="newcup">Create a tournament</button></div>' : ''}${who()}</div>`; },
   cup(D) { return V.board(D); },
@@ -323,18 +344,13 @@ const V = {
     const round = (R.MATCHES.find(m => !R.winner(D[m.id])) || { round: R.last }).round;
     const next = R.MATCHES.filter(m => m.round === round && !(D[m.id] || {}).status).slice(0, 2);
     const bits = s.champ ? Array.from({ length: 26 }, (_, i) => `<span class="bit" style="left:${(i * 37) % 100}%;animation-delay:-${(i * 0.41) % 3.4}s"></span>`).join('') : '';
-    const rows = R.f.rounds.map((_, i) => i + 1).map(r => {
-      const ms = R.MATCHES.filter(m => m.round === r); let a = 0, b = 0;
-      const pips = ms.map(m => { const d = D[m.id], w = R.winner(d); if (w === 'a') a += m.pts; if (w === 'b') b += m.pts;
-        return `<a class="${w || (d && d.status) || ''}" href="#round-${r}" aria-label="${title(m)}${w ? ', won by ' + esc(tname(w)) : d && d.status ? ', live' : ', to play'}">${m.kind.toUpperCase()}${m.n}</a>`; }).join('');
-      return `<div class="rd"><span><b>${rname(r)}</b><br><span class="dim">${R.f.rounds[r - 1].p} each</span></span><div class="pips">${pips}</div><span><span class="at">${a}</span> – <span class="bt">${b}</span></span></div>`;
-    }).join('');
     const prize = !hasTrophies(c) ? '' : `<figure class="mem prize"><img src="trophies.jpg" width="1400" height="1044" ${s.champ ? '' : 'loading="lazy"'} alt="Six gold table tennis trophies engraved Delaware Smash 2027 Champion, with a tall cup in the middle"><figcaption><h2>${s.champ ? esc(tname(s.champ)) + ' take these home' : 'This year’s trophies'}</h2><p>${s.champ ? 'Congratulations, champions.' : 'Six trophies are waiting for the 2027 champions.'}</p></figcaption></figure>`;
     return `<div class="table"><section class="half a"><h2>${esc(tname('a'))}</h2><div class="num">${s.a}</div><b class="pt">${s.a === 1 ? 'point' : 'points'}</b></section><section class="half b"><h2>${esc(tname('b'))}</h2><div class="num">${s.b}</div><b class="pt">${s.b === 1 ? 'point' : 'points'}</b></section><div class="net"></div>${bits}<h1>${esc(label(c))}</h1><p class="say ${s.champ ? 'win' : ''}">${story(s, D)}</p></div>${s.champ ? prize : ''}
     <div class="wrap"><p class="gist">${gist(R)}</p>${who()}${lineupSoon()}
     ${s.tied ? `<section><h2>The decider</h2><div class="list" style="margin-top:14px">${card1(R.DECIDER, D)}</div></section>` : ''}
     ${live.some(m => !m.tb) ? `<section><h2>On the tables</h2><div class="list" style="margin-top:14px">${live.filter(m => !m.tb).map(m => card1(m, D)).join('')}</div></section>` : ''}
-    <section class="rounds"><h2>Round by round</h2><button class="btn how" id="how" data-act="how" aria-expanded="${how}" aria-controls="howto">How points work</button>${how ? howPoints() : ''}<div class="rd head"><span></span><span></span><span>Points</span></div>${rows}</section>
+    ${cupPyramid(s, D)}
+    <section><button class="btn how" id="how" data-act="how" aria-expanded="${how}" aria-controls="howto">How points work</button>${how ? howPoints() : ''}</section>
     ${done.length ? `<section><h2>Latest results</h2><div class="list" style="margin-top:14px">${done.map(m => card1(m, D)).join('')}</div></section>` : ''}
     ${next.length && ready() ? `<section><h2>Up next</h2><div class="list" style="margin-top:14px">${next.map(m => card1(m, D)).join('')}</div></section>` : ''}</div>${s.champ ? '' : prize}
     ${FOOT(s.champ ? '' : save8(c))}`;

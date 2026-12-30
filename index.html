@@ -60,10 +60,6 @@ nav a[aria-current]{border-color:var(--ball)}
 .race{display:grid;gap:8px}.race>div:first-child{position:relative;display:flex;height:26px;background:var(--soft);border-radius:4px}
 .race i{display:block;height:100%}.race i.a{background:var(--a);border-radius:4px 0 0 4px}.race i.b{background:var(--b);margin-left:auto;border-radius:0 4px 4px 0}
 .race b{position:absolute;left:50%;top:-6px;bottom:-6px;width:4px;margin-left:-2px;background:var(--ink)}
-.rounds{display:grid;gap:4px}
-.rd{display:grid;grid-template-columns:92px 1fr 64px;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
-.rd>span:last-child{white-space:nowrap;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
-.rd.head{padding:6px 0 0;border:0;font-size:14px;color:var(--dim)}
 .how{justify-self:start;margin-top:8px}.how::after{content:"";display:inline-block;width:8px;height:8px;margin-left:10px;border:solid;border-width:0 2px 2px 0;transform:translateY(-3px) rotate(45deg)}.how[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
 .howto{background:var(--soft);border-radius:8px;padding:14px 16px;margin-top:8px}.howto ul{list-style:none;padding:0;margin:10px 0}.howto li{display:grid;grid-template-columns:76px 1fr;gap:10px;padding:5px 0}.howto small{font-size:15px;color:var(--dim)}
 nav:empty{display:none}
@@ -84,9 +80,6 @@ textarea{width:100%;font:inherit;color:inherit;background:var(--bg);border:2px s
 .roster{list-style:none;counter-reset:n;padding:0;margin:14px 0 0;display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;column-gap:18px}
 .roster li{counter-increment:n;display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;margin:0;padding:9px 0;border-bottom:1px solid var(--line);font-size:18px;font-weight:600}.roster li::before{content:counter(n);min-width:22px;color:var(--dim);font-weight:500}
 .roster b{background:var(--ink);color:var(--bg);font-size:13px;padding:1px 8px;border-radius:4px}
-.pips{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
-.pips a{height:32px;border-radius:4px;background:var(--soft);display:grid;place-items:center;font-size:14px;font-weight:600;color:var(--dim);text-decoration:none}
-.pips .a{background:var(--a);color:#fff}.pips .b{background:var(--b);color:#fff}.pips .live{outline:3px solid var(--ball);color:var(--ink)}
 /* match rows */
 .list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:12px}
 .m{border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:8px;align-content:start}
@@ -141,6 +134,20 @@ p.big{font-size:60px!important;letter-spacing:.1em}
 .pb.bye{background:none;color:#fff;border:2px dashed #fff8}.pb.bye small,.pb.bye em{color:#d8d0da}.pb.bye em{font:500 12px/1.2 Barlow,system-ui,sans-serif}.pb.bye span{border-color:#fff5}
 .pr.last .pb{padding:6px 5px 7px;font-size:15.5px}.pr.last .pb span{gap:2px}.pr.last .pb small{font:500 13px/1.2 "Barlow Condensed","Arial Narrow",sans-serif}.pr.last .won b{padding:0 3px}
 .p3{display:flex;justify-content:center;padding:22px 16px 0}.pb strong,.pb i{display:none}.pb i{font-style:normal}
+/* colour builds towards the top: violet quarter-finals, teal semi-finals, a magenta and orange final, a gold winner */
+.pr.n4 .pb:not(.bye){background:linear-gradient(135deg,#6a45cf,#4c2fa3);color:#fff}.pr.n2 .pb:not(.bye){background:linear-gradient(135deg,#0b7a75,#08605f);color:#fff}.pr.n1 .pb:not(.bye){background:linear-gradient(100deg,#a81e68,#c2410c);color:#fff}
+.pr.n1 .pb:not(.bye) span,.pr.n2 .pb:not(.bye) span,.pr.n4 .pb:not(.bye) span{border-color:#ffffff59}.pr.n1 .pb:not(.bye) :is(small,.tbd,.out),.pr.n2 .pb:not(.bye) :is(small,.tbd,.out),.pr.n4 .pb:not(.bye) :is(small,.tbd,.out){color:#fff}.pr.n1 .pb .won b,.pr.n2 .pb .won b,.pr.n4 .pb .won b{color:#17131a}
+.apex{border-color:var(--ball);color:var(--ball)}.apex.won{color:#17131a}
+.rg{table-layout:fixed;border-collapse:separate;border-spacing:2px;font:600 15px/1.15 "Barlow Condensed","Arial Narrow",sans-serif}.rg td,.rg th{padding:0;text-align:center;border:0;border-radius:4px;color:#17131a;font-weight:600;font-size:inherit}.rg td{background:#fff;height:44px;color:#625b66}.rg td:first-child{font-weight:600}
+.rg thead th{color:var(--ball);height:24px}.rg th:first-child{width:27%}.rg tbody th{color:#fff}.rg tbody th{text-align:left;overflow-wrap:anywhere}.rg tbody th b{float:left;min-width:18px;color:var(--ball)}.rg tbody th span{display:block;overflow:hidden}
+.rg td.me{background:#ffffff1f}.rg td.win,.rgs p .win{background:#0b7a75;color:#fff}.rg td.loss,.rgs p .loss{background:#f3c6da;color:#5c0f38}.rg td.on{background:var(--ball);color:#17131a}.rgs p{padding:12px 16px 0;font-size:15px}.rgs p b{padding:1px 6px;border-radius:4px}
+@container (max-width:760px){.rg.many{font-size:12px;border-spacing:1.5px}.rg.many td{height:32px;border-radius:3px}.rg.many th:first-child{width:21%}.rg.many tbody th b{min-width:14px}}
+.rrs .tie{min-height:40px;padding:5px 0}
+.cr{width:var(--w);margin:auto;position:relative;padding-top:12px}.cr::before{content:"";position:absolute;top:0;left:50%;height:12px;border-left:2px solid #fff8}.cr h3{display:flex;align-items:baseline;gap:8px;font-size:18px;padding:2px 2px 5px}.cr h3 small{font:500 13px/1 Barlow,system-ui,sans-serif;color:#d8d0da}.cr h3 b{margin-left:auto;white-space:nowrap}.cr h3 i{font-style:normal}.cr h3 .a{color:#ff8089}.cr h3 .b{color:#7db8ff}
+.cr>div{display:grid;gap:4px}.cb{display:grid;grid-template-rows:auto 1fr 1fr;border-radius:6px;overflow:hidden;background:#fff;color:#17131a;text-decoration:none;font:600 16px/1.15 "Barlow Condensed","Arial Narrow",sans-serif}.cb small{display:flex;justify-content:space-between;gap:2px;padding:3px 5px;font-size:13px;font-weight:500;white-space:nowrap}.cb span{padding:4px 5px;overflow-wrap:anywhere;display:grid;align-content:center}
+.cb .a{background:#fbdfe2;color:#8c1020}.cb .b{background:#dce9f8;color:#083f82}.cb .a.won{background:var(--a);color:#fff}.cb .b.won{background:var(--b);color:#fff}.cb .out{background:#f1edf0;color:#625b66}.cb.on{box-shadow:0 0 0 3px var(--ball)}.cb.on small{background:var(--ball)}
+.cup p{padding:12px 16px 0;font-size:15px}
+@container (max-width:760px){.cr{padding-top:9px}.cr::before{height:9px}.cr h3{font-size:16px;padding:1px 2px 3px}.cr>div{gap:3px}.cb{font-size:min(11.5px,2.9cqw);border-radius:4px;letter-spacing:-.01em}.cb small{font-size:min(10.5px,2.7cqw);padding:2px 3px 1px}.cb span{padding:2px 3px}}
 /* the whole pyramid always fits the screen: 8 matches side by side get small names, 16 get names that run upwards */
 .n16 .pb span b,.n16 .pb strong+span b{display:none}
 @container (max-width:760px){.pr .pb{font-size:15px;padding:4px 6px 5px;gap:4px}.pr .pb span{padding-top:4px}.apex{padding:5px 10px}.apex b{font-size:19px}.pc{padding-top:11px;padding-bottom:11px}.pc::before,.pr:not(.last) .pc::after{height:11px}
@@ -170,17 +177,16 @@ body:has(.ump) #toast{bottom:auto;top:58px}
 .court .who{font-size:20px;font-weight:600;line-height:1.2;overflow-wrap:anywhere}
 .sv{min-height:26px;font-weight:700;display:flex;gap:8px;align-items:center}.sv::before{content:"";width:18px;height:18px;border-radius:50%;background:var(--ball)}.sv:empty{visibility:hidden}
 @media(min-width:700px){.court{grid-template-columns:1fr 1fr;grid-template-rows:1fr}.court .num{font-size:min(50vh,34vw)}}
-@media(max-width:600px){.rd{grid-template-columns:66px 1fr 56px;gap:8px}}
 </style>
 <main id="view"><div class="wait" style="padding-top:28px"><p>Loading</p></div></main>
 <nav id="nav" aria-label="Sections"></nav>
 <div id="over"></div>
 <div id="toast" role="status"></div>
-<script src="sports.js?v=1798645147"></script>
-<script src="rules.js?v=1798645147"></script>
-<script src="events.js?v=1798645147"></script>
-<script src="config.js?v=1798645147"></script>
-<script src="poster.js?v=1798645147"></script>
-<script src="app.js?v=1798645147"></script>
+<script src="sports.js?v=1798645613"></script>
+<script src="rules.js?v=1798645613"></script>
+<script src="events.js?v=1798645613"></script>
+<script src="config.js?v=1798645613"></script>
+<script src="poster.js?v=1798645613"></script>
+<script src="app.js?v=1798645613"></script>
 </body>
 </html>

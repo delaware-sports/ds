@@ -232,7 +232,9 @@ function story(s, D) {
 const status = () => { if (note) return note; if (!me) return 'You are watching live.'; if (me.name === 'admin') return 'Signed in as admin.'; if (pinned()) return 'Signed in as admin of ' + label(cup(me.cup)) + '.';
   if (Rules.isEvent(cup(me.cup).format)) return 'Signed in as scorer. You can change names and keep score.';
   return 'Signed in as captain of ' + ((doc('c/' + me.cup + '/teams/' + me.name) || {}).name || 'Team ' + COLOR[me.name]) + '. You can pick players and keep score.'; };
-const who = () => !ready() ? '' : `${view ? `<div class="row who-am"><b>${id() in cups() ? 'You are viewing ' + esc(label(cup())) + ', not the live tournament.' : ''}</b><a class="btn" href="#cup-live">Go to the live one</a></div>` : ''}<div class="row who-am"><span class="dim">${late ? 'Connection lost. Showing the last scores received and trying again.' : esc(status())}</span><span class="row">${admin() || pinned() ? '<button class="btn main" id="adm" data-go="admin">Admin</button>' : ''}${practice ? '' : me ? '<button class="btn" id="out" data-act="signout">Sign out</button>' : '<button class="btn" id="in" data-go="signin">' + (!liveId() ? 'Admin sign in' : R.ev ? 'Scorer sign in' : 'Captain sign in') + '</button>'}</span></div>`;
+const who = () => !ready() ? '' : `${view ? `<div class="row who-am"><b>${id() in cups() ? 'You are viewing ' + esc(label(cup())) + ', not the live tournament.' : ''}</b><a class="btn" href="#cup-live">Go to the live one</a></div>` : ''}${late ? '<p class="dim">Connection lost. Showing the last scores received and trying again.</p>' : ''}`;
+// The very bottom of every page: signing in and out, and the way to Admin.
+const SIGNS = tab => !ready() || (tab === 'admin' && !admin()) ? '' : `<div class="wrap signs">${me || note ? `<p class="dim">${esc(status())}</p>` : ''}<div class="row">${(admin() || pinned()) && tab !== 'admin' ? '<button class="btn main" id="adm" data-go="admin">Admin</button>' : ''}${practice ? '' : me ? '<button class="btn" id="out" data-act="signout">Sign out</button>' : !(id() in cups()) ? '<button class="btn" id="in" data-go="signin-admin">Admin sign in</button>' : `<button class="btn" id="in" data-go="signin">${R.ev ? 'Scorer' : 'Captain'} sign in</button><button class="btn" id="adin" data-go="signin-admin">Admin sign in</button>`}</div></div>`;
 const save8 = c => !ahead(c) ? '' : `<section><h2>Save the date</h2><p>${esc(day(c.start))}, ${esc(clock(c.start))}${c.place ? '<br>' + esc(c.place) : ''}${c.note ? '<br><span class="dim">' + esc(c.note) + '</span>' : ''}</p><div class="row" style="margin-top:12px"><button class="btn main" id="ics" data-act="ics">Add to my calendar</button><a class="btn" href="${esc(gcal(id(), c))}" target="_blank" rel="noopener">Google Calendar</a><button class="btn" id="inv" data-act="invite">Share the invite</button></div><p class="dim" style="margin-top:8px">${phone ? 'This app also reminds you a week, a day and two hours before.' : 'Add to my calendar also sets reminders for a week, a day and two hours before.'}</p></section>`;
 const FOOT = (last = '') => (sport() === Sports.S.tt ? '<figure class="mem"><img src="memories.jpg" width="1400" height="1050" loading="lazy" alt="Cartoon of the group around a table tennis table with four gold trophies"><figcaption><h2>Memories</h2><p>The crew, the table and the trophies.</p></figcaption></figure>' : '') + '<div class="wrap">' + last + '</div>';
 const bitsOf = on => on ? Array.from({ length: 26 }, (_, i) => `<span class="bit" style="left:${(i * 37) % 100}%;animation-delay:-${(i * 0.41) % 3.4}s"></span>`).join('') : '';
@@ -694,12 +696,12 @@ const BANNER = p => `<div class="bn"><div class="bn-p"><img src="${p.art}" width
   <div class="bn-s">${p.stats.map(([n, w]) => `<div><b>${n}</b>${esc(w)}</div>`).join('')}</div>
   <div class="bn-t">${p.trophies ? '<img src="trophies.jpg" width="1400" height="1044" alt="" decoding="sync"><div><b>Six trophies</b><p>One team takes them all home</p></div>' : '<div><b>Who takes the cup?</b></div>'}</div>
   <p class="bn-l">Live scores: ${esc(p.link)}</p></div>`;
-const INTRO = x => `${BANNER(x.data)}<div class="wrap intro">${me || practice ? who() : ''}
+const INTRO = x => `${BANNER(x.data)}<div class="wrap intro">${who()}
   ${x.sides ? SIDES(x.captains) : `${x.pick ? `<section class="pickday"><h2>Teams are picked ${esc(x.pick)}</h2><p>Captains <b>${x.captains.map(esc).join('</b> and <b>')}</b> will choose 1 player at a time to form the teams.</p></section>` : ''}
   ${x.players.length ? `<section><h2>${R.ev && R.f.mode === 'd' ? 'Pairs' : 'Players'}</h2><p>${x.players.length} confirmed.</p>${roster(x.players, x.captains)}</section>` : ''}`}
   ${R.ev ? EV.chart({ order: matches().order, feed: matches().feed }, R.slots(matches()), true) : cupPyramid(R.standing({}), matches(), true)}
   <section><h2>${R.ev ? 'The format' : 'Points and how to win'}</h2>${R.ev ? `<p>${esc(formatLine(R))}</p><ul>${Sports.lines(R.f, R.f.best, R.f.bestF).filter(Boolean).map(l => `<li>${l}</li>`).join('')}</ul>` : `<p class="gist">${gist(R)}</p>${howPoints()}`}</section>
-  ${x.save || ''}${me || practice || !ready() ? '' : `<p><button class="btn" id="in" data-go="signin">${R.ev ? 'Scorer' : 'Captain'} sign in</button></p>`}</div>`;
+  ${x.save || ''}</div>`;
 // The invite page of any tournament. It uses what is saved in Admin, so a new date, time or venue shows everywhere.
 V.invite = main => {
   const k = id(), c = cup(), x = (SB.intro || {})[k] || {};
@@ -720,7 +722,7 @@ function draw() {
   const [tab, targ] = lastTab.split('-');
   const none = ready() && !liveId() && !(doc('cups/' + id()) || {}).gone && tab !== 'admin';
   const pre = tab !== 'admin' && ready() && !none && beforeStart(), inside = !!me || practice;
-  paint('view', !ready() ? LOADING() : none ? V.none() : tab === 'invite' || pre && (!inside || ['board', 'cup'].includes(tab)) ? V.invite(tab !== 'invite') : V[tab](D, targ));
+  paint('view', (!ready() ? LOADING() : none ? V.none() : tab === 'invite' || pre && (!inside || ['board', 'cup'].includes(tab)) ? V.invite(tab !== 'invite') : V[tab](D, targ)) + SIGNS(tab));
   paint('nav', (!ready() || pre || tab === 'invite') && !inside ? '' : (R.ev ? EV.tabs() : TABS).map(([k, l]) => `<a href="#${k}" ${k === (tab === 'cup' ? 'board' : tab) ? 'aria-current="page"' : ''}>${l}</a>`).join(''));
   paint('over', name === 'signin' && !admin() ? SIGNIN() : name === 'password' && main() && !practice ? PASSWORD() : name === 'pin' && N && main() ? PINS() : name === 'settings1' && F && admin() ? FORM() : name === 'links' && L && admin() ? LINKS() : name === 'names' && P && admin() ? NAMES() : name === 'redraw' && DR && admin() && ready() ? REDRAW(D) : name === 'poster' && card ? POSTER() : m && ready() && canWrite ? O[name](D, m) : '');
   document.body.style.overflow = $('over').innerHTML ? 'hidden' : '';

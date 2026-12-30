@@ -27,7 +27,9 @@ let R = Rules.make();
 const at = p => 'c/' + id() + '/' + p;
 const matches = (k = id(), X = R) => { const o = {}; for (const m of X.ALL) { const d = doc('c/' + k + '/matches/' + m.id); if (d) o[m.id] = d; } if (X.ev) { const x = doc('c/' + k + '/teams/a') || {}; o.order = x.order; o.feed = x.feed; } return o; };
 const started = k => { for (const p of every()) if (p.startsWith('c/' + k + '/matches/') && (doc(p) || {}).status) return true; return false; };
-const admin = () => practice || !!me && me.name === 'admin';
+const main = () => practice || !!me && me.name === 'admin';              // signed in with the admin password: every tournament
+const pinned = () => !practice && !!me && me.name === 'cup';             // signed in with a tournament's admin PIN: that one only
+const admin = () => main() || pinned() && me.cup === id();
 function sync() { if (view === 'live' || (view && loaded && view === liveId())) view = null; R = rulesOf(id()); canWrite = (admin() || !!me && me.cup === id()) && !!cups()[id()]; }
 
 function put(path, data) { if (!ready() || !canWrite) return toast(ready() ? R.ev ? 'Only the admin and scorers can change this.' : 'Only the admin, captains and vice captains can change this.' : 'Still connecting.'); save(path, data); }
@@ -77,7 +79,7 @@ async function refresh() {
   }
   draw();
 }
-// me: the admin { name:'admin', token }, or a team's captain or vice captain { name:'a'|'b', token, cup } after choosing the team and entering the captain code
+// me: the admin { name:'admin', token }, a tournament's admin { name:'cup', token, cup } after its PIN, or a team's captain or vice captain { name:'a'|'b', token, cup } after choosing the team and entering the captain code
 function setMe(v) { me = v; store.set('ds_scorer', v); }
 function startPractice() {               // the database has not been set up yet
   practice = true; note = 'Practice mode: everything stays on this device until the live database is set up.';
@@ -86,10 +88,10 @@ function startPractice() {               // the database has not been set up yet
   addEventListener('storage', load); load();
 }
 async function connect() {
-  const saved = store.get('ds_scorer'); setMe(saved && (saved.name === 'admin' || (/^[ab]$/.test(saved.name) && saved.cup)) ? saved : null); draw();
+  const saved = store.get('ds_scorer'); setMe(saved && (saved.name === 'admin' || (/^(a|b|cup)$/.test(saved.name) && saved.cup)) ? saved : null); draw();
   backend = { async write(path, data) { take([{ path, data, rev: await api('rpc/ds_write', { p_token: me && me.token, p_path: path, p_data: data }) }]); } };
   await refresh(); if (practice) return;
-  if (me && me.cup) api('rpc/ds_who', { p_key: me.token }).then(x => { if (!x) { setMe(null); draw(); toast('The captain code was changed. Ask the admin for the new one.'); } }).catch(() => {});
+  if (me && me.cup) api('rpc/ds_who', { p_key: me.token }).then(x => { if (!x) { const pin = pinned(); setMe(null); draw(); toast(`The ${pin ? 'tournament PIN' : 'captain code'} was changed. Ask the admin for the new one.`); } }).catch(() => {});
   setInterval(() => { if (!document.hidden) refresh(); }, 10000);      // safety net under the instant updates
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   addEventListener('online', refresh);
@@ -227,10 +229,10 @@ function story(s, D) {
   const t = s.a > s.b ? 'a' : 'b';
   return `${esc(tname(t))} lead by ${pl(Math.abs(s.a - s.b), 'point')} and need ${R.need - s[t]} more`;
 }
-const status = () => { if (note) return note; if (!me) return 'You are watching live.'; if (me.name === 'admin') return 'Signed in as admin.';
+const status = () => { if (note) return note; if (!me) return 'You are watching live.'; if (me.name === 'admin') return 'Signed in as admin.'; if (pinned()) return 'Signed in as admin of ' + label(cup(me.cup)) + '.';
   if (Rules.isEvent(cup(me.cup).format)) return 'Signed in as scorer. You can change names and keep score.';
   return 'Signed in as captain of ' + ((doc('c/' + me.cup + '/teams/' + me.name) || {}).name || 'Team ' + COLOR[me.name]) + '. You can pick players and keep score.'; };
-const who = () => !ready() ? '' : `${view ? `<div class="row who-am"><b>${id() in cups() ? 'You are viewing ' + esc(label(cup())) + ', not the live tournament.' : ''}</b><a class="btn" href="#cup-live">Go to the live one</a></div>` : ''}<div class="row who-am"><span class="dim">${late ? 'Connection lost. Showing the last scores received and trying again.' : esc(status())}</span><span class="row">${admin() ? '<button class="btn main" id="adm" data-go="admin">Admin</button>' : ''}${practice ? '' : me ? '<button class="btn" id="out" data-act="signout">Sign out</button>' : '<button class="btn" id="in" data-go="signin">' + (!liveId() ? 'Admin sign in' : R.ev ? 'Scorer sign in' : 'Captain sign in') + '</button>'}</span></div>`;
+const who = () => !ready() ? '' : `${view ? `<div class="row who-am"><b>${id() in cups() ? 'You are viewing ' + esc(label(cup())) + ', not the live tournament.' : ''}</b><a class="btn" href="#cup-live">Go to the live one</a></div>` : ''}<div class="row who-am"><span class="dim">${late ? 'Connection lost. Showing the last scores received and trying again.' : esc(status())}</span><span class="row">${admin() || pinned() ? '<button class="btn main" id="adm" data-go="admin">Admin</button>' : ''}${practice ? '' : me ? '<button class="btn" id="out" data-act="signout">Sign out</button>' : '<button class="btn" id="in" data-go="signin">' + (!liveId() ? 'Admin sign in' : R.ev ? 'Scorer sign in' : 'Captain sign in') + '</button>'}</span></div>`;
 const save8 = c => !ahead(c) ? '' : `<section><h2>Save the date</h2><p>${esc(day(c.start))}, ${esc(clock(c.start))}${c.place ? '<br>' + esc(c.place) : ''}${c.note ? '<br><span class="dim">' + esc(c.note) + '</span>' : ''}</p><div class="row" style="margin-top:12px"><button class="btn main" id="ics" data-act="ics">Add to my calendar</button><a class="btn" href="${esc(gcal(id(), c))}" target="_blank" rel="noopener">Google Calendar</a><button class="btn" id="inv" data-act="invite">Share the invite</button></div><p class="dim" style="margin-top:8px">${phone ? 'This app also reminds you a week, a day and two hours before.' : 'Add to my calendar also sets reminders for a week, a day and two hours before.'}</p></section>`;
 const FOOT = (last = '') => (sport() === Sports.S.tt ? '<figure class="mem"><img src="memories.jpg" width="1400" height="1050" loading="lazy" alt="Cartoon of the group around a table tennis table with four gold trophies"><figcaption><h2>Memories</h2><p>The crew, the table and the trophies.</p></figcaption></figure>' : '') + '<div class="wrap">' + last + '<p><a class="btn" href="#cups">All tournaments</a></p></div>';
 const bitsOf = on => on ? Array.from({ length: 26 }, (_, i) => `<span class="bit" style="left:${(i * 37) % 100}%;animation-delay:-${(i * 0.41) % 3.4}s"></span>`).join('') : '';
@@ -400,9 +402,10 @@ const V = {
     return `<div class="wrap"><h2>All tournaments</h2><div class="list">${Object.keys(all).sort((a, b) => all[b].year - all[a].year || (all[b].start || 0) - (all[a].start || 0)).map(k => cupCard(k, all[k], live, false)).join('')}</div></div>`;
   },
   admin() {
-    if (!admin()) return `<div class="wrap"><h2>Admin</h2><p>Sign in with the admin password to create and change tournaments.</p><p><button class="btn main" id="in" data-go="signin-admin">Sign in</button></p></div>`;
+    if (!admin()) return `<div class="wrap"><h2>Admin</h2><p>Sign in with the admin password, or with the PIN of one tournament.</p><p><button class="btn main" id="in" data-go="signin-admin">Sign in</button></p></div>`;
     const all = cups(), live = liveId();
-    return `<div class="wrap"><div><h2>Admin</h2><p class="dim">The live tournament is the one everybody sees first. Captains and scorers can only update their own tournament.${live ? '' : ' Start by creating one: the banner, link and reminders come right after.'}</p></div><div class="row"><button class="btn main" id="new" data-act="newcup">Create a tournament</button></div><div class="list">${Object.keys(all).sort((a, b) => (b === live) - (a === live) || all[b].year - all[a].year).map(k => cupCard(k, all[k], live, true)).join('')}</div></div>`;
+    if (!main()) return `<div class="wrap"><div><h2>Admin</h2><p class="dim">You are the admin of this tournament.</p></div><div class="list">${cupCard(me.cup, cup(me.cup), live, true)}</div></div>`;
+    return `<div class="wrap"><div><h2>Admin</h2><p class="dim">The live tournament is the one everybody sees first. Captains and scorers can only update their own tournament.${live ? '' : ' Start by creating one: the banner, link and reminders come right after.'}</p></div><div class="row"><button class="btn main" id="new" data-act="newcup">Create a tournament</button>${practice ? '' : '<button class="btn" id="chpw" data-go="password">Change password</button>'}</div><div class="list">${Object.keys(all).sort((a, b) => (b === live) - (a === live) || all[b].year - all[a].year).map(k => cupCard(k, all[k], live, true)).join('')}</div></div>`;
   }
 };
 function cupCard(k, c, live, edit) {
@@ -411,17 +414,19 @@ function cupCard(k, c, live, edit) {
   return `<article class="m ${k === live ? 'live' : ''}"><div class="top"><b>${k === live ? 'Live tournament' : s.champ ? 'Finished' : isOn(k) ? 'Under way' : 'Upcoming'}</b><span>${X.ev ? '' : pl(X.last, 'round') + ', '}${pl(X.MATCHES.length, 'match')}</span></div><h3>${esc(label(c))}</h3><p>${kindOf(X.f)}</p><p>${c.start ? esc(day(c.start) + ', ' + clock(c.start)) : 'No date yet'}${c.place ? '<br>' + esc(c.place) : ''}</p>${started(k) ? `<p><b>${s.champ ? esc(nm(s.champ)) + ' won ' : ''}${X.ev ? s.champ ? '' : s.played + ' of ' + X.MATCHES.length + ' played' : s.champ === 'b' ? s.b + '–' + s.a : s.a + '–' + s.b}</b></p>` : ''}
   ${!edit || started(k) || s.champ ? '' : cup(k).on ? `<p><b>Started.</b> Everyone sees the live scores.</p><button class="btn go" id="stop-${k}" data-act="start0" data-id="${k}">Undo start</button>` : `<button class="btn main go" id="start-${k}" data-act="start0" data-id="${k}">${sure('start', 'Start tournament', 'Tap again to start')}</button>`}
   ${!edit || X.ev || s.champ ? '' : isFinal(k) ? '<p><b>Teams are final.</b> Everyone can see them.</p>' : started(k) ? '' : '<p>Teams are not final. Finalize them in Edit, below the teams.</p>'}
-  <div class="acts"><a class="btn" href="#cup-${k}">Open</a>${edit ? `<button class="btn main" id="ed-${k}" data-act="editcup" data-id="${k}">Edit</button>${c.start ? b('banner', 'Banner') : ''}${started(k) ? '' : b('names', 'Players')}${inviting(k) ? b('copyinvite', 'Copy invite link') : ''}${canRedraw(X, D) ? b('redraw', X.ev ? 'Change the draw' : 'Change lineups') : ''}${b('links', codeWord(k))}${k === live ? '' : b('golive', 'Make live')}${started(k) ? b('wipe', sure('wipe', 'Clear scores', 'Tap again to clear')) : ''}${b('drop', sure('drop', 'Delete', 'Tap again to delete'))}` : ''}</div></article>`;
+  <div class="acts"><a class="btn" href="#cup-${k}">Open</a>${edit ? `<button class="btn main" id="ed-${k}" data-act="editcup" data-id="${k}">Edit</button>${c.start ? b('banner', 'Banner') : ''}${started(k) ? '' : b('names', 'Players')}${inviting(k) ? b('copyinvite', 'Copy invite link') : ''}${canRedraw(X, D) ? b('redraw', X.ev ? 'Change the draw' : 'Change lineups') : ''}${b('links', codeWord(k))}${main() && !practice ? b('pin', 'Admin PIN') : ''}${k === live || !main() ? '' : b('golive', 'Make live')}${started(k) ? b('wipe', sure('wipe', 'Clear scores', 'Tap again to clear')) : ''}${main() ? b('drop', sure('drop', 'Delete', 'Tap again to delete')) : ''}` : ''}</div></article>`;
 }
 
 let how = false; // showing how the points work
 const howPoints = () => `<div class="howto" id="howto"><p>The team that wins a match gets all its points. The other team gets none.</p><ul>${R.f.rounds.map((x, i) => `<li><b>${rname(i + 1)}</b><span>${pl(x.p, 'point')} for each win<br><small>${[x.s && x.s + ' singles', x.d && x.d + ' doubles'].filter(Boolean).join(', ')}: ${(x.s + x.d) * x.p} in total</small></span></li>`).join('')}</ul><p>First to ${R.need} points wins the cup.${R.total % 2 ? '' : R.f.decider ? ` At ${R.total / 2}–${R.total / 2}, one deciding singles match settles it.` : ` At ${R.total / 2}–${R.total / 2}, the cup is shared.`}</p></div>`;
-let boss = false;                                              // showing the admin password box
-const SIGNIN = () => { const ad = boss || location.hash === '#signin-admin' || !(id() in cups()); return `<div class="sheet" role="dialog" aria-label="Sign in"><form id="login">${ad
-  ? `<div><h2>Admin sign in</h2><p class="dim">Creates and changes tournaments.</p></div><label class="pw"><b>Password</b><input id="pw" type="password" autocomplete="current-password" maxlength="72" required></label>`
+let boss = '';                                                 // showing the admin sign in: 'pw' the password, 'pin' a tournament's PIN
+const SIGNIN = () => { const h = location.hash.split('-'), all = cups(), ad = boss || (h[1] === 'pin' ? 'pin' : h[1] === 'admin' || !(id() in all) ? 'pw' : ''), pick = h[2] in all ? h[2] : id(); return `<div class="sheet" role="dialog" aria-label="Sign in"><form id="login" class="form">${ad === 'pin'
+  ? `<div><h2>Tournament admin</h2><p class="dim">Choose the tournament and enter its 6-digit admin PIN.</p></div><label><b>Tournament</b><select id="pin-cup">${Object.keys(all).sort((a, b) => all[b].year - all[a].year).map(k => `<option value="${k}" ${k === pick ? 'selected' : ''}>${esc(label(all[k]))}</option>`).join('')}</select></label><label class="pw code pin"><b>Admin PIN</b><input id="pin" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required></label>`
+  : ad
+  ? `<div><h2>Admin sign in</h2><p class="dim">The password opens every tournament.</p></div><label class="pw"><b>Password</b><input id="pw" type="password" autocomplete="current-password" maxlength="72" required></label>`
   : R.ev ? `<div><h2>Scorer sign in</h2><p>${esc(label(cup()))}. Scorers enter the 4-digit code from the admin. Everyone else can watch without signing in.</p></div><label class="pw code"><b>Scorer code</b><input id="code" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required></label>`
   : `<div><h2>Captain sign in</h2><p>${esc(label(cup()))}. Captains and vice captains choose their team and enter the 4-digit captain code. Everyone else can watch without signing in.</p></div><fieldset class="whos"><legend>Your team</legend>${['a', 'b'].map(t => { const x = capsOf(id(), t); return `<label class="${t}"><input type="radio" name="team" id="r-${t}" value="${t}" required><span>${esc(x.team)}${teamsShown(id()) ? `<small>${esc(x.c)} or ${esc(x.v)}</small>` : ''}</span></label>`; }).join('')}</fieldset><label class="pw code"><b>Captain code</b><input id="code" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required></label>`}
-  <div class="row"><button class="btn main" id="enter">Sign in</button><button type="button" class="btn" id="back" data-go="back">Cancel</button>${ad ? '' : '<button type="button" class="btn" id="boss" data-act="boss">I am the admin</button>'}</div></form></div>`; };
+  <div class="row"><button class="btn main" id="enter">Sign in</button><button type="button" class="btn" id="back" data-go="back">Cancel</button>${ad === 'pin' ? '<button type="button" class="btn" id="boss" data-act="boss" data-k="pw">Use the password</button>' : ad ? Object.keys(all).length ? '<button type="button" class="btn" id="boss" data-act="boss" data-k="pin">I have a tournament PIN</button>' : '' : '<button type="button" class="btn" id="boss" data-act="boss" data-k="pw">I am the admin</button>'}</div></form></div>`; };
 
 /* ---------- the captain code: one per tournament for both teams, seen by the admin only ---------- */
 let L = null;                                                 // { id, code }
@@ -449,6 +454,27 @@ function LINKS() {
   ${practice ? '<p class="sum">Practice mode: captains can sign in once the live database is set up.</p>' : ''}${L.code ? CODE() : '<p>Loading the code</p>'}
   <label class="pw code"><b>Or choose your own code</b><input id="own" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required></label>
   <p class="dim">Changing the code signs everyone who used it out and switches off the old one.${ev ? '' : ' Do it if you replace a captain.'}</p><div class="row"><button class="btn" id="saveown">Save my code</button><button type="button" class="btn main" id="back" data-go="back">Done</button></div></form></div>`;
+}
+
+/* ---------- the admin password, and one admin PIN per tournament: both for the admin who has the password ---------- */
+const PASSWORD = () => `<div class="sheet" role="dialog" aria-label="Change password"><form id="setpw"><div><h2>Change password</h2><p class="dim">This is the main admin password. Other devices signed in with the old one are signed out. Captain codes and tournament PINs stay the same.</p></div>
+  <input type="text" autocomplete="username" value="admin" hidden>
+  <label class="pw"><b>Current password</b><input id="pw0" type="password" autocomplete="current-password" maxlength="72" required></label>
+  <label class="pw"><b>New password, 8 characters or more</b><input id="pw1" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+  <label class="pw"><b>New password again</b><input id="pw2" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+  <div class="row"><button class="btn main" id="savepw">Change password</button><button type="button" class="btn" id="back" data-go="back">Cancel</button></div></form></div>`;
+let N = null;                                                 // { id, pin }: pin is undefined while loading and '' when there is none
+const oldDb = e => e.code === 'PGRST202' || e.status === 404;  // the database does not have this yet
+async function loadPin(what) {
+  const n = N;
+  try { const x = await api('rpc/ds_pin_set', { p_token: me.token, p_cup: n.id, p_do: what }); if (N === n) { n.pin = x || ''; draw(); } return true; }
+  catch (e) { if (e.message === 'signed_out') { setMe(null); go('signin-admin'); } else if (n.pin === undefined) go(lastTab); toast(e.message === 'signed_out' ? 'Please sign in again.' : oldDb(e) ? 'Run the database update first, then try again.' : 'That did not work. Try again.'); }
+}
+function PINS() {
+  const c = cup(N.id), text = `Admin PIN for ${label(c)}: ${N.pin}\nOpen ${link(N.id).split("#")[0].replace(/invite\/$/, "")}#signin-pin-${N.id} and enter the PIN to manage this tournament. Please keep it private.`;
+  return `<div class="sheet" role="dialog" aria-label="Admin PIN"><form id="pins"><div><h2>Admin PIN</h2><p>${esc(label(c))}. Whoever signs in with this PIN is the admin of this tournament only. They can edit it, set teams and lineups, start it and keep score. They cannot see your other tournaments in Admin, create or delete one, or change your password.</p></div>
+  ${N.pin === undefined ? '<p>Loading the PIN</p>' : N.pin ? `<article class="m"><p class="num big">${esc(N.pin)}</p><div class="row"><a class="btn main" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">WhatsApp</a><button type="button" class="btn" id="cpc" data-act="copycode" data-text="${esc(text)}">Copy</button><button type="button" class="btn" id="np" data-act="newpin">${armed === 'np' ? 'Tap again to replace' : 'New PIN'}</button><button type="button" class="btn" id="op" data-act="offpin">${armed === 'op' ? 'Tap again to turn off' : 'Turn off'}</button></div></article><p class="dim">Send it privately, not in the group. A new PIN, or turning it off, signs out everyone who used it.</p>` : '<p>No PIN yet.</p><div class="row"><button type="button" class="btn main" id="mp" data-act="makepin">Generate PIN</button></div>'}
+  <div class="row"><button type="button" class="btn" id="back" data-go="back">Done</button></div></form></div>`;
 }
 
 /* ---------- the players of an upcoming tournament, typed or pasted as one list before the teams are made ---------- */
@@ -691,6 +717,7 @@ function draw() {
   let [name, arg] = (location.hash.slice(1) || 'board').split('-');
   if (hit) { name = 'cup'; arg = hit; lastTab = 'cup-' + hit; }
   if (name === 'cup' && arg) { view = arg; }
+  if (pinned() && ['admin', 'settings1', 'links', 'names'].includes(name)) view = me.cup;      // Admin is always their own tournament
   sync(); try { view ? sessionStorage.setItem('ds_view', view) : sessionStorage.removeItem('ds_view'); } catch {}
   const D = matches(), m = O[name] && R.find(arg);
   if (V[name] && !hit) lastTab = location.hash.slice(1) || 'board';
@@ -699,7 +726,7 @@ function draw() {
   const pre = !['admin', 'cups'].includes(tab) && ready() && !none && beforeStart(), inside = !!me || practice;
   paint('view', !ready() ? LOADING() : none ? V.none() : tab === 'invite' || pre && (!inside || ['board', 'cup'].includes(tab)) ? V.invite(tab !== 'invite') : V[tab](D, targ));
   paint('nav', (!ready() || pre || tab === 'invite') && !inside ? '' : (R.ev ? EV.tabs() : TABS).map(([k, l]) => `<a href="#${k}" ${k === (tab === 'cup' ? 'board' : tab) ? 'aria-current="page"' : ''}>${l}</a>`).join(''));
-  paint('over', name === 'signin' && !admin() ? SIGNIN() : name === 'settings1' && F && admin() ? FORM() : name === 'links' && L && admin() ? LINKS() : name === 'names' && P && admin() ? NAMES() : name === 'redraw' && DR && admin() && ready() ? REDRAW(D) : name === 'poster' && card ? POSTER() : m && ready() && canWrite ? O[name](D, m) : '');
+  paint('over', name === 'signin' && !admin() ? SIGNIN() : name === 'password' && main() && !practice ? PASSWORD() : name === 'pin' && N && main() ? PINS() : name === 'settings1' && F && admin() ? FORM() : name === 'links' && L && admin() ? LINKS() : name === 'names' && P && admin() ? NAMES() : name === 'redraw' && DR && admin() && ready() ? REDRAW(D) : name === 'poster' && card ? POSTER() : m && ready() && canWrite ? O[name](D, m) : '');
   document.body.style.overflow = $('over').innerHTML ? 'hidden' : '';
   if (phone) { const on = !!document.querySelector('.ump'); if (on !== awake) phone.awake(awake = on); }     // keep the screen on while scoring
   if (ready()) document.title = liveId() || view ? label(cup()).trim() : SITE;
@@ -716,7 +743,7 @@ async function newest() {
 }
 newest(); setInterval(newest, 60000); document.addEventListener('visibilitychange', newest);
 let lastHash = '';
-function route() { stopDrag(); if (DR && !(DR.form ? location.hash === '#settings1' : /^#(redraw|lineup-)/.test(location.hash))) { if (!/^#(score|final)-/.test(location.hash)) view = DR.back; DR = null; } armed = ''; boss = false; if (location.hash !== '#settings1') F = null; shown.over = null; if (document.activeElement) document.activeElement.blur(); draw(); const h = location.hash; if ((V[h.slice(1).split('-')[0]] || hashCup()) && lastHash && !O[lastHash.slice(1).split('-')[0]]) scrollTo(0, 0); lastHash = h || '#board'; }
+function route() { stopDrag(); if (DR && !(DR.form ? location.hash === '#settings1' : /^#(redraw|lineup-)/.test(location.hash))) { if (!/^#(score|final)-/.test(location.hash)) view = DR.back; DR = null; } armed = ''; boss = ''; if (location.hash !== '#settings1') F = null; shown.over = null; if (document.activeElement) document.activeElement.blur(); draw(); const h = location.hash; if ((V[h.slice(1).split('-')[0]] || hashCup()) && lastHash && !O[lastHash.slice(1).split('-')[0]]) scrollTo(0, 0); lastHash = h || '#board'; }
 addEventListener('hashchange', route);
 const go = h => { location.hash = h; };
 function twice(k) { if (armed === k) { armed = ''; return true; } armed = k; draw(); setTimeout(() => { if (armed === k) { armed = ''; draw(); } }, 4000); return false; }
@@ -873,7 +900,11 @@ const ACT = {
   async copycode(m, d, e) { try { await copy(e.text); toast('Copied. Send it privately.'); } catch { toast('Could not copy. Use the WhatsApp button instead.'); } },
   newcode(m, d, e) { if (twice('nc')) loadCode(newCode()); },
   how() { how = !how; draw(); },
-  boss() { boss = true; shown.over = null; if (document.activeElement) document.activeElement.blur(); draw(); $('pw').focus(); },
+  boss(m, d, e) { boss = e.k; shown.over = null; if (document.activeElement) document.activeElement.blur(); draw(); $(boss).focus(); },
+  pin(m, d, e) { N = { id: e.id }; go('pin'); loadPin('see'); },
+  async makepin() { if (await loadPin('new')) toast('The PIN is ready. Send it privately.'); },
+  async newpin() { if (twice('np') && await loadPin('new')) toast('New PIN made. The old one no longer works.'); },
+  async offpin() { if (twice('op') && await loadPin('off')) toast('The PIN is off.'); },
   invite() { share('invite', id(), cup()); },
   banner(m, d, e) { share('invite', e.id, cup(e.id)); },
   kind(m, d, e) { card.kind = e.k; card.was = e.k === 'moved' ? card.cup.was || card.was : 0; paintCard(); },
@@ -989,12 +1020,37 @@ document.addEventListener('change', ev => {
   else if (i !== undefined) players[+i] = v;
   put(at('teams/' + t), { ...cur, name: i === undefined ? v : cur.name || '', players });
 });
+async function savePassword() {
+  const b = $('savepw'), p = $('pw1').value;
+  if (p.length < 8) return toast('Use 8 characters or more.');
+  if (p !== $('pw2').value) return toast('The two new passwords are not the same.');
+  b.disabled = true;
+  try {
+    const x = await api('rpc/ds_password', { p_token: me.token, p_old: $('pw0').value, p_new: p });
+    if (x.ok) { toast('Password changed.'); return go('admin'); }
+    toast(x.error === 'wait' ? 'Too many wrong tries. Wait a minute and try again.' : x.error === 'short' ? 'Use 8 to 72 characters.' : 'The current password is not right.');
+  } catch (e) {
+    if (e.message === 'signed_out') { setMe(null); toast('Please sign in again.'); return go('signin-admin'); }
+    toast(oldDb(e) ? 'Run the database update first, then try again.' : 'Could not reach the server. Try again.');
+  }
+  b.disabled = false;
+}
 document.addEventListener('submit', async ev => {
   ev.preventDefault();
   if (ev.target.id === 'setcode') { const v = $('own').value.trim(); if (!/^\d{4}$/.test(v)) return toast('The code needs 4 digits.'); if (await loadCode(v) || practice) { if ($('own')) $('own').value = ''; toast('The code is now ' + v + '.'); } return; }
   if (ev.target.id === 'setnames') return saveNames();
+  if (ev.target.id === 'setpw') return savePassword();
   if (ev.target.id !== 'login') return;
   const b = $('enter'), k = id(), code = $('code') && $('code').value.trim(), side = code && ev.target.elements.team ? ev.target.elements.team.value : 'a'; b.disabled = true;
+  if ($('pin')) {
+    const c = $('pin-cup').value;
+    try {
+      const x = await api('rpc/ds_pin', { p_cup: c, p_pin: $('pin').value.trim() });
+      if (x.token) { setMe({ name: 'cup', token: x.token, cup: c }); toast('Signed in as admin of ' + label(cup(c)) + '.'); return go('admin'); }
+      toast(x.error === 'wait' ? 'Too many wrong tries. Try again later, or ask the admin for a new PIN.' : 'That PIN is not right for this tournament.');
+    } catch (e) { toast(oldDb(e) ? 'Tournament PINs are not switched on yet.' : 'Could not reach the server. Try again.'); }
+    b.disabled = false; return;
+  }
   try {
     const x = code ? await api('rpc/ds_code', { p_cup: k, p_code: code, p_team: side }) : await api('rpc/ds_login', { p_name: 'admin', p_password: $('pw').value });
     if (x.token) { setMe(code ? { name: side, token: x.token, cup: k } : { name: 'admin', token: x.token }); toast(code ? R.ev ? 'Signed in. You can keep score.' : 'Signed in. You can pick players and keep score.' : 'Signed in as admin.'); return go(code ? lastTab : 'admin'); }

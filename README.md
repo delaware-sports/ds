@@ -49,7 +49,9 @@ the ITTF method: match points, then only the matches between those level.
 GitHub Pages publishes `main` at https://delaware-sports.github.io/ds/
 
 - Anyone with the link watches live, with no sign-in.
-- One admin password manages tournaments and can change everything.
+- One admin password manages every tournament and can change everything. Change it in Admin, Change password.
+- The admin can make a 6-digit admin PIN for a tournament (Admin, Admin PIN). Whoever signs in with it sees and manages only that
+  tournament: they cannot create, delete or restore one, choose which is live, see the PIN or change the password. The database enforces this.
 - Each tournament has one 4-digit captain code, set when the admin creates it and starting as the previous tournament's code.
   The captain and vice captain of each team (the first two players unless the admin picks others) choose their team and enter it.
   It lets them change scores and lineups in that tournament, and the players of the team they chose. Wrong tries pause new sign-ins,
@@ -58,8 +60,9 @@ GitHub Pages publishes `main` at https://delaware-sports.github.io/ds/
 ## Database
 
 Supabase, in tables starting with `ds_`. Run `supabase/setup.sql` once in the SQL Editor after putting the admin
-password at the top. Run it again to change the password; scores are kept. Never commit real passwords here.
-The key in `config.js` is public by design: it can only read. Saving goes through `ds_write`, which needs the admin's sign-in or a captain's code.
+password at the top. After an update, run it again as it is: the password, codes, PINs and scores stay. If the password is
+forgotten, run it with a new one at the top. Never commit real passwords here.
+The key in `config.js` is public by design: it can only read. Saving goes through `ds_write`, which needs the admin's sign-in, a tournament's admin PIN or a captain's code.
 The admin creates the first tournament in the app; nothing is shown before that.
 Until the tables exist, the site runs in practice mode and keeps scores on that device only.
 Use one scorer per match: if two people score the same match at once, the last tap wins.

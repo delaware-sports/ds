@@ -211,6 +211,7 @@ end $$;
 -- The only way to change anything. The admin can change everything. A tournament admin can change everything
 -- in their own tournament, but not create, delete or restore one, or choose which is live. A captain or vice captain
 -- can change the scores and lineups of their tournament, and the players of their own team.
+-- Once a tournament is marked as ended (done), only the admin can change it or reopen it.
 -- In singles and doubles events the scorers use the same sign-in, as team a, whose list holds everyone.
 create or replace function public.ds_write(p_token text, p_path text, p_data jsonb) returns bigint
 language plpgsql security definer set search_path = public, extensions, pg_temp as $$
@@ -230,6 +231,12 @@ begin
   end if;
   if not boss and (p_path !~ '^c/' or c <> k->>'cup' or (p_path ~ '/teams/' and t <> k->>'team')) then
     raise exception 'admin_only' using errcode = '22023';
+  end if;
+  if own is not null or k is not null then      -- the row is locked, so a score cannot slip in while the tournament is being ended
+    perform 1 from ds_docs where path = 'cups/' || c for update;
+    if exists (select 1 from ds_docs where path = 'cups/' || c and data ? 'done') then
+      raise exception 'ended' using errcode = '22023';
+    end if;
   end if;
   if p_path ~ '/teams/' then
     select data into old from ds_docs where path = p_path;

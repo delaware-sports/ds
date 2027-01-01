@@ -29,14 +29,15 @@ const matches = (k = id(), X = R) => { const o = {}; for (const m of X.ALL) { co
 const started = k => { for (const p of every()) if (p.startsWith('c/' + k + '/matches/') && (doc(p) || {}).status) return true; return false; };
 const main = () => practice || !!me && me.name === 'admin';              // signed in with the admin password: every tournament
 const pinned = () => !practice && !!me && me.name === 'cup';             // signed in with a tournament's admin PIN: that one only
-const admin = () => main() || pinned() && me.cup === id();
+const ended = k => !!cup(k).done;                                       // marked as ended: only the admin password can change it, until it is reopened
+const admin = () => main() || pinned() && me.cup === id() && !ended(me.cup);
 function sync() { if (view === 'live' || (view && loaded && view === liveId())) view = null; R = rulesOf(id()); canWrite = admin() && !!cups()[id()]; }
 
 function put(path, data) { if (!ready() || !canWrite) return toast(ready() ? 'Sign in to change this.' : 'Still connecting.'); save(path, data); }
 function save(path, data) { mine[path] = data; draw(); send(); }
 async function send() {                  // one write at a time; quick taps collapse into the latest state
   if (sending) return; sending = true;
-  for (let path, tries = 0; (path = Object.keys(mine)[0]);) {
+  for (let path, tries = 0; (path = Object.keys(mine).find(k => !mine[k].done) || Object.keys(mine)[0]);) {      // ending the tournament goes last, after every score
     const data = mine[path];
     try {
       await backend.write(path, data); tries = 0;
@@ -46,8 +47,8 @@ async function send() {                  // one write at a time; quick taps coll
       const out = e.message === 'signed_out', bad = e.status >= 400 && e.status < 500 && e.status !== 429;
       if (!bad && ++tries < 6) { await new Promise(r => setTimeout(r, 600 * tries + Math.random() * 400)); continue; }
       for (const k in mine) delete mine[k];
-      if (out) setMe(null);
-      toast(e.message === 'admin_only' ? 'Only the admin can change that.' : out ? 'Your access has ended, so the last change was not saved.' : 'That did not save. The board shows the last saved score.'); tries = 0;
+      if (out) setMe(null); if (e.message === 'ended') refresh();
+      toast(e.message === 'ended' ? 'This tournament has ended. Only the admin can change it.' : e.message === 'admin_only' ? 'Only the admin can change that.' : out ? 'Your access has ended, so the last change was not saved.' : 'That did not save. The board shows the last saved score.'); tries = 0;
     }
   }
   sending = false; draw();
@@ -141,7 +142,7 @@ const hashCup = () => loaded ? byLink(location.hash.slice(1)) : '';
 const link = k => location.origin + location.pathname + '#' + (cup(k).year && byLink(slug(cup(k))) === k ? slug(cup(k)) : 'cup-' + k);
 
 // The invite has its own link, /invite/#name-year. It shows the invite until the admin starts the tournament (or a match starts), then the live scores.
-const isOn = k => !!cup(k).on || started(k);
+const isOn = k => !!cup(k).on || ended(k) || started(k);
 // Teams stay between the admin and captains until the admin finalizes them; everyone else sees only the list of players.
 const isFinal = k => !!cup(k).final, teamsShown = k => isFinal(k) || isOn(k);
 const teamNames = k => ['a', 'b'].map(t => ((doc('c/' + k + '/teams/' + t) || {}).players || []).slice(0, rulesOf(k).f.n).map(p => p.trim()).filter(Boolean));
@@ -196,6 +197,8 @@ async function copy(text) { if (phone) return phone.copy(text); await navigator.
 function download(url, name) { const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); }
 let toastT; function toast(s) { $('toast').textContent = s; clearTimeout(toastT); toastT = setTimeout(() => $('toast').textContent = '', 4500); }
 
+// A match still open when the tournament was ended keeps its score, but it is no longer live.
+const liveWord = () => ended(id()) ? 'Not finished' : 'Live now';
 // One match in a singles or doubles event.
 function card2(m, D, S = R.slots(D)) {
   const d = D[m.id] || {}, w = R.winner(d), live = d.status === 'live', s = S[m.id], go2 = R.known(s), t0 = R.tally(d.games);
@@ -203,7 +206,7 @@ function card2(m, D, S = R.slots(D)) {
   const acts = !canWrite || !go2 ? '' : live ? `<button class="btn main" id="go-${m.id}" data-go="score-${m.id}"${off()}>Keep scoring</button>`
     : w ? `<button class="btn" id="go-${m.id}" data-go="final-${m.id}"${off()}>Fix result</button>`
     : `<button class="btn" id="ln-${m.id}" data-go="final-${m.id}"${off()}>Enter score</button><button class="btn main" id="go-${m.id}" data-act="start" data-m="${m.id}"${off()}>Start match</button>`;
-  return `<article class="m ${live ? 'live' : ''}"><div class="top"><b>${title(m)}</b><span>${live ? 'Live now' : w ? (d.wo ? 'Walkover' : '') : worth(m)}</span></div>${side('a', 0)}${side('b', 1)}${(d.games || []).length ? `<p class="dim">${d.games.map(g => g[0] + '–' + g[1]).join(', ')}</p>` : ''}${acts && `<div class="row">${acts}</div>`}</article>`;
+  return `<article class="m ${live && !ended(id()) ? 'live' : ''}"><div class="top"><b>${title(m)}</b><span>${live ? liveWord() : w ? (d.wo ? 'Walkover' : '') : worth(m)}</span></div>${side('a', 0)}${side('b', 1)}${(d.games || []).length ? `<p class="dim">${d.games.map(g => g[0] + '–' + g[1]).join(', ')}</p>` : ''}${acts && `<div class="row">${acts}</div>`}</article>`;
 }
 
 function card1(m, D) {
@@ -212,7 +215,7 @@ function card1(m, D) {
   const acts = !canWrite ? '' : live ? `<button class="btn main" id="go-${m.id}" data-go="score-${m.id}"${off()}>Keep scoring</button>`
     : w ? `<button class="btn" id="go-${m.id}" data-go="final-${m.id}"${off()}>Fix result</button>`
     : `<button class="btn" id="ln-${m.id}" data-go="lineup-${m.id}"${off()}>Lineup</button><button class="btn main" id="go-${m.id}" data-act="start" data-m="${m.id}"${R.ready(D, m) ? off() : ' disabled'}>Start match</button>`;
-  return `<article class="m ${live ? 'live' : ''}"><div class="top"><b>${title(m)}</b><span>${live ? 'Live now' : w ? 'Won by ' + esc(tname(w)) : worth(m)}</span></div>${side('a')}${side('b')}${acts && `<div class="row">${acts}</div>`}</article>`;
+  return `<article class="m ${live && !ended(id()) ? 'live' : ''}"><div class="top"><b>${title(m)}</b><span>${live ? liveWord() : w ? 'Won by ' + esc(tname(w)) : worth(m)}</span></div>${side('a')}${side('b')}${acts && `<div class="row">${acts}</div>`}</article>`;
 }
 
 /* ---------- views ---------- */
@@ -220,20 +223,21 @@ function story(s, D) {
   const c = cup();
   if (late && !ready()) return 'Live scores cannot be reached yet. Still trying.';
   if (!ready()) return 'Loading the live scores';
-  if (s.champ) return esc(tname(s.champ)) + (s.left ? ' have clinched the cup' : ' win the cup');
+  if (s.champ) return esc(tname(s.champ)) + (s.left && !c.done ? ' have clinched the cup' : ' win the cup');
   if (s.shared) return 'Level at ' + s.a + '. The cup is shared.';
+  if (c.done) return s.a === s.b ? 'The tournament has ended' + (s.a ? ', level at ' + s.a : '') : `${esc(tname(s.a > s.b ? 'a' : 'b'))} finish ahead by ${pl(Math.abs(s.a - s.b), 'point')}`;
   if (s.tied) return 'Level at ' + s.a + '. One singles match decides it.';
   if (s.a + s.b === 0) return Object.values(D).some(d => d.status === 'live') ? 'The first match is under way' : ahead(c) && until(c.start) ? esc(day(c.start) + ', ' + clock(c.start)) + '<br>Starts ' + until(c.start) : 'First to ' + R.need + ' points wins the cup';
   if (s.a === s.b) return 'All square with ' + pl(s.left, 'point') + ' left';
   const t = s.a > s.b ? 'a' : 'b';
   return `${esc(tname(t))} lead by ${pl(Math.abs(s.a - s.b), 'point')} and need ${R.need - s[t]} more`;
 }
-const status = () => note || (!me ? 'You are watching live.' : main() ? 'Signed in as admin.' : 'Signed in with the tournament PIN of ' + label(cup(me.cup)) + '.');
+const status = () => note || (!me ? 'You are watching live.' : main() ? 'Signed in as admin.' : 'Signed in with the tournament PIN of ' + label(cup(me.cup)) + '.' + (ended(me.cup) ? ' It has ended, so only the admin can change it.' : ''));
 const who = () => !ready() ? '' : `${late ? '<p class="dim">Connection lost. Showing the last scores received and trying again.</p>' : ''}`;
 // An admin signs out with the small link at the top right of every page.
 const OUT = () => ready() && !practice && (main() || pinned()) ? '<div class="outbar"><button id="out" data-act="signout">Sign out</button></div>' : '';
 // The very bottom of every page: the two ways to sign in, or the way to Admin.
-const SIGNS = tab => !ready() || tab === 'admin' ? '' : `<div class="wrap signs">${me || note ? `<p class="dim">${esc(status())}</p>` : ''}<div class="row">${main() || pinned() ? '<button class="btn main" id="adm" data-go="admin">Admin</button>' : `<button class="btn" id="adin" data-go="signin-admin">Admin sign in</button>${id() in cups() ? '<button class="btn" id="in" data-go="signin-pin">Tournament PIN sign in</button>' : ''}`}</div></div>`;
+const SIGNS = tab => !ready() || tab === 'admin' ? '' : `<div class="wrap signs">${me || note ? `<p class="dim">${esc(status())}</p>` : ''}<div class="row">${main() || pinned() ? '<button class="btn main" id="adm" data-go="admin">Admin</button>' : `<button class="btn" id="adin" data-go="signin-admin">Admin sign in</button>${id() in cups() && !ended(id()) ? '<button class="btn" id="in" data-go="signin-pin">Tournament PIN sign in</button>' : ''}`}</div></div>`;
 const save8 = c => !ahead(c) ? '' : `<section><h2>Save the date</h2><p>${esc(day(c.start))}, ${esc(clock(c.start))}${c.place ? '<br>' + esc(c.place) : ''}${c.note ? '<br><span class="dim">' + esc(c.note) + '</span>' : ''}</p><div class="row" style="margin-top:12px"><button class="btn main" id="ics" data-act="ics">Add to my calendar</button><a class="btn" href="${esc(gcal(id(), c))}" target="_blank" rel="noopener">Google Calendar</a><button class="btn" id="inv" data-act="invite">Share the invite</button></div><p class="dim" style="margin-top:8px">${phone ? 'This app also reminds you a week, a day and two hours before.' : 'Add to my calendar also sets reminders for a week, a day and two hours before.'}</p></section>`;
 const FOOT = (last = '') => (sport() === Sports.S.tt ? '<figure class="mem"><img src="memories.jpg" width="1400" height="1050" loading="lazy" alt="Cartoon of the group around a table tennis table with four gold trophies"><figcaption><h2>Memories</h2><p>The crew, the table and the trophies.</p></figcaption></figure>' : '') + '<div class="wrap">' + last + '</div>';
 const bitsOf = on => on ? Array.from({ length: 26 }, (_, i) => `<span class="bit" style="left:${(i * 37) % 100}%;animation-delay:-${(i * 0.41) % 3.4}s"></span>`).join('') : '';
@@ -255,7 +259,7 @@ const EV = {
     const box = m => {
       const d = D[m.id] || {}, w = R.winner(d), live = d.status === 'live', t0 = R.tally(d.games), tag = edit ? 'div' : 'a', go = edit ? '' : `href="#round-${m.stage + 1}"`;
       if (m.bye) return `<${tag} class="pb bye" ${go}><small>No match</small>${S[m.id].map((x, i) => x.bye ? '' : `<span>${edit ? seat(m, x, i) : nm(x)}</span>`).join('')}<em>Goes through</em></${tag}>`;
-      return `<${tag} class="pb${live ? ' on' : ''}" ${go}><small>${live ? 'Live now' : /match/.test(m.label) ? 'Match ' + (m.i + 1) : title(m)}</small>${w || live ? `<strong>${[0, 1].map(i => w ? d['s' + 'ab'[i]] : m.best > 1 ? t0[i] : d['s' + 'ab'[i]]).join('–')}</strong>` : ''}${S[m.id].map((x, i) => { const t = 'ab'[i]; return `<span class="${w === t ? 'won' : w ? 'out' : ''}${Number.isInteger(x.e) ? '' : ' tbd'}">${seat(m, x, i)}<b>${w ? d['s' + t] : live ? (m.best > 1 ? t0[i] : d['s' + t]) : ''}</b></span>`; }).join('')}</${tag}>`;
+      return `<${tag} class="pb${live && !ended(id()) ? ' on' : ''}" ${go}><small>${live ? liveWord() : /match/.test(m.label) ? 'Match ' + (m.i + 1) : title(m)}</small>${w || live ? `<strong>${[0, 1].map(i => w ? d['s' + 'ab'[i]] : m.best > 1 ? t0[i] : d['s' + 'ab'[i]]).join('–')}</strong>` : ''}${S[m.id].map((x, i) => { const t = 'ab'[i]; return `<span class="${w === t ? 'won' : w ? 'out' : ''}${Number.isInteger(x.e) ? '' : ' tbd'}">${seat(m, x, i)}<b>${w ? d['s' + t] : live ? (m.best > 1 ? t0[i] : d['s' + t]) : ''}</b></span>`; }).join('')}</${tag}>`;
     };
     const rows = R.layout(D).map((ms, k) => { const r = R.rounds - k;
       return `<div class="pr n${ms.length}${r === 1 ? ' last' : ''}">${ms.map(m => `<div class="pc">${box(m)}</div>`).join('')}</div>`; }).join('');
@@ -269,7 +273,7 @@ const EV = {
   // Everyone against everyone: each match as one line.
   ties(ms, D, S) {
     return `<div class="ties">${ms.map(m => { const d = D[m.id] || {}, w = R.winner(d), live = d.status === 'live', t0 = R.tally(d.games), n = i => w || m.best === 1 ? d['s' + 'ab'[i]] : t0[i];
-      return `<a class="tie${live ? ' on' : ''}" href="#round-${m.stage + 1}"><span class="${w === 'a' ? 'won' : w ? 'out' : ''}">${esc(slotName(S[m.id][0]))}</span><b>${w || live ? n(0) + '–' + n(1) : 'v'}</b><span class="${w === 'b' ? 'won' : w ? 'out' : ''}">${esc(slotName(S[m.id][1]))}</span></a>`; }).join('')}</div>`;
+      return `<a class="tie${live && !ended(id()) ? ' on' : ''}" href="#round-${m.stage + 1}"><span class="${w === 'a' ? 'won' : w ? 'out' : ''}">${esc(slotName(S[m.id][0]))}</span><b>${w || live ? n(0) + '–' + n(1) : 'v'}</b><span class="${w === 'b' ? 'won' : w ? 'out' : ''}">${esc(slotName(S[m.id][1]))}</span></a>`; }).join('')}</div>`;
   },
   table(D, g) {
     const done = R.groupDone(D, g);
@@ -294,11 +298,11 @@ const EV = {
   board(D) {
     const c = cup(), s = R.standing(D), S = R.slots(D), live = R.MATCHES.filter(m => (D[m.id] || {}).status === 'live');
     const next = R.MATCHES.filter(m => !(D[m.id] || {}).status && R.known(S[m.id])).slice(0, 4), done = R.MATCHES.filter(m => R.winner(D[m.id])).sort((x, y) => (D[y.id].at || 0) - (D[x.id].at || 0)).slice(0, 4);
-    const say = late && !ready() ? 'Live scores cannot be reached yet. Still trying.' : !ready() ? 'Loading the live scores' : s.champ ? esc(entrant(s.top[0])) + (R.f.mode === 'd' ? ' win ' : ' wins ') + esc(label(c)) : live.length ? pl(live.length, 'match') + ' being played now'
+    const say = late && !ready() ? 'Live scores cannot be reached yet. Still trying.' : !ready() ? 'Loading the live scores' : s.champ ? esc(entrant(s.top[0])) + (R.f.mode === 'd' ? ' win ' : ' wins ') + esc(label(c)) : c.done ? 'The tournament has ended' : live.length ? pl(live.length, 'match') + ' being played now'
       : !s.played && ahead(c) && until(c.start) ? esc(day(c.start) + ', ' + clock(c.start)) + '. Starts ' + until(c.start) : s.played ? pl(s.left, 'match') + ' to go' : 'Ready for the first match';
     return `<header class="top2">${bitsOf(s.champ)}<div><h1>${esc(label(c))}</h1><p>${esc(kindOf(R.f))}</p><p class="now ${s.champ ? 'win' : ''}">${say}</p><div class="prog" role="img" aria-label="${s.played} of ${R.MATCHES.length} matches played"><i style="width:${s.played / R.MATCHES.length * 100}%"></i></div><small>${s.played} of ${pl(R.MATCHES.length, 'match')} played</small></div></header>
-    <div class="wrap">${who()}${s.top[2] !== undefined ? `<p><b>Second:</b> ${esc(entrant(s.top[1]))}<br><b>Third:</b> ${esc(entrant(s.top[2]))}</p>` : ''}${listOf('Playing now', live, D, S)}${EV.chart(D, S)}
-    ${ready() ? listOf('Up next', next, D, S) : ''}${listOf('Latest results', done, D, S)}</div>${FOOT(s.champ ? '' : save8(c))}`;
+    <div class="wrap">${who()}${s.top[2] !== undefined ? `<p><b>Second:</b> ${esc(entrant(s.top[1]))}<br><b>Third:</b> ${esc(entrant(s.top[2]))}</p>` : ''}${listOf(c.done ? 'Not finished' : 'Playing now', live, D, S)}${EV.chart(D, S)}
+    ${ready() && !c.done ? listOf('Up next', next, D, S) : ''}${listOf('Latest results', done, D, S)}</div>${FOOT(s.champ ? '' : save8(c))}`;
   },
   round(D, n) {
     const S = R.slots(D), open = R.MATCHES.find(m => !R.winner(D[m.id])); n = +n >= 1 && +n <= R.last ? n - 1 : open ? open.stage : R.last - 1;
@@ -337,7 +341,7 @@ function cupPyramid(s, D, pre, edit) {
     const ln = (t, i) => `<em class="ln${i < 0 ? ' none' : ''}" data-l="${m.id}" data-t="${t}" data-p="${i}"${d.status ? ' data-fix="1"' : ''}>${i < 0 ? 'To pick' : esc(pname(t, i))}</em>`;
     const half = t => { const p = d[t] || []; return `<span class="${t}${w === t ? ' won' : w ? ' out' : ''}">${edit && (!d.status || R.early(m) && R.f.final && p.length) ? [...p.map(i => ln(t, i)), ...Array(Math.max(0, m.size - p.length)).fill(ln(t, -1))].join('') : p.length ? p.map(i => esc(pname(t, i))).join('<br>') : 'To pick'}</span>`; };
     const [open, close] = edit ? [d.status ? '<div aria-disabled="true"' : '<div', '</div>'] : [`<a href="#round-${m.round}"`, '</a>'];
-    return `${open} class="cb${live ? ' on' : ''}" aria-label="${title(m)}${w ? ', won by ' + esc(tname(w)) : live ? ', live' : ''}"><small>${m.kind.toUpperCase()}${m.n}${d.status ? ` <b>${d.sa}–${d.sb}</b>` : ''}</small>${half('a')}${half('b')}${close}`;
+    return `${open} class="cb${live && !ended(id()) ? ' on' : ''}" aria-label="${title(m)}${w ? ', won by ' + esc(tname(w)) : live ? ', ' + liveWord().toLowerCase() : ''}"><small>${m.kind.toUpperCase()}${m.n}${d.status ? ` <b>${d.sa}–${d.sb}</b>` : ''}</small>${half('a')}${half('b')}${close}`;
   };
   const row = r => {
     const ms = R.MATCHES.filter(m => m.round === r), sum = t => ms.reduce((n, m) => n + (R.winner(D[m.id]) === t ? m.pts : 0), 0), cols = Math.min(6, ms.length);
@@ -361,12 +365,12 @@ const V = {
     const prize = !hasTrophies(c) ? '' : `<figure class="mem prize"><img src="trophies.jpg" width="1400" height="1044" ${s.champ ? '' : 'loading="lazy"'} alt="Six gold table tennis trophies engraved Delaware Smash 2027 Champion, with a tall cup in the middle"><figcaption><h2>${s.champ ? esc(tname(s.champ)) + ' take these home' : 'This year’s trophies'}</h2><p>${s.champ ? 'Congratulations, champions.' : 'Six trophies are waiting for the 2027 champions.'}</p></figcaption></figure>`;
     return `<div class="table"><section class="half a"><h2>${esc(tname('a'))}</h2><div class="num">${s.a}</div><b class="pt">${s.a === 1 ? 'point' : 'points'}</b></section><section class="half b"><h2>${esc(tname('b'))}</h2><div class="num">${s.b}</div><b class="pt">${s.b === 1 ? 'point' : 'points'}</b></section><div class="net"></div>${bits}<h1>${esc(label(c))}</h1><p class="say ${s.champ ? 'win' : ''}">${story(s, D)}</p></div>${s.champ ? prize : ''}
     <div class="wrap"><p class="gist">${gist(R)}</p>${who()}${lineupSoon()}
-    ${s.tied ? `<section><h2>The decider</h2><div class="list" style="margin-top:14px">${card1(R.DECIDER, D)}</div></section>` : ''}
-    ${live.some(m => !m.tb) ? `<section><h2>On the tables</h2><div class="list" style="margin-top:14px">${live.filter(m => !m.tb).map(m => card1(m, D)).join('')}</div></section>` : ''}
+    ${s.tied && !(c.done && !(D[R.DECIDER.id] || {}).status) ? `<section><h2>The decider</h2><div class="list" style="margin-top:14px">${card1(R.DECIDER, D)}</div></section>` : ''}
+    ${live.some(m => !m.tb) ? `<section><h2>${c.done ? 'Not finished' : 'On the tables'}</h2><div class="list" style="margin-top:14px">${live.filter(m => !m.tb).map(m => card1(m, D)).join('')}</div></section>` : ''}
     ${cupPyramid(s, D)}
     <section><button class="btn how" id="how" data-act="how" aria-expanded="${how}" aria-controls="howto">How points work</button>${how ? howPoints() : ''}</section>
     ${done.length ? `<section><h2>Latest results</h2><div class="list" style="margin-top:14px">${done.map(m => card1(m, D)).join('')}</div></section>` : ''}
-    ${next.length && ready() ? `<section><h2>Up next</h2><div class="list" style="margin-top:14px">${next.map(m => card1(m, D)).join('')}</div></section>` : ''}</div>${s.champ ? '' : prize}
+    ${next.length && ready() && !c.done ? `<section><h2>Up next</h2><div class="list" style="margin-top:14px">${next.map(m => card1(m, D)).join('')}</div></section>` : ''}</div>${s.champ ? '' : prize}
     ${FOOT(s.champ ? '' : save8(c))}`;
   },
   round(D, n) {
@@ -401,26 +405,30 @@ const V = {
     <section><h3>Each match</h3>${li(Sports.lines(f, 1))}</section></div></div>`;
   },
   admin() {
-    if (!admin()) return `<div class="wrap"><h2>Admin</h2><p>Sign in with the admin password, or with the PIN of one tournament.</p><p class="row"><button class="btn main" id="in" data-go="signin-admin">Admin sign in</button>${Object.keys(cups()).length ? '<button class="btn" id="inp" data-go="signin-pin">Tournament PIN sign in</button>' : ''}</p></div>`;
+    if (pinned() && ended(me.cup)) return `<div class="wrap"><div><h2>${esc(label(cup(me.cup)))} has ended</h2><p>Only the admin can open or change it now. The tournament PIN works again if the admin reopens it.</p></div><div class="row"><button class="btn main" id="res" data-go="cup-${me.cup}">See the results</button><button class="btn" id="in" data-go="signin-admin">Admin sign in</button></div></div>`;
+    if (!admin()) return `<div class="wrap"><h2>Admin</h2><p>Sign in with the admin password, or with the PIN of one tournament.</p><p class="row"><button class="btn main" id="in" data-go="signin-admin">Admin sign in</button>${openCups().length ? '<button class="btn" id="inp" data-go="signin-pin">Tournament PIN sign in</button>' : ''}</p></div>`;
     const all = cups(), live = liveId();
     if (!main()) return `<div class="wrap"><div><h2>Admin</h2><p class="dim">You are the admin of this tournament.</p></div><div class="list">${cupCard(me.cup, cup(me.cup), live, true)}</div></div>`;
     return `<div class="wrap"><div><h2>Admin</h2><p class="dim">The live tournament is the one everybody sees first. Give a tournament’s PIN to whoever runs it or keeps score.${live ? '' : ' Start by creating one: the banner, link and reminders come right after.'}</p></div><div class="row"><button class="btn main" id="new" data-act="newcup">Create a tournament</button>${practice ? '' : '<button class="btn" id="chpw" data-go="password">Change password</button>'}</div><div class="list">${Object.keys(all).sort((a, b) => (b === live) - (a === live) || all[b].year - all[a].year).map(k => cupCard(k, all[k], live, true)).join('')}</div></div>`;
   }
 };
+const openCups = () => Object.keys(cups()).filter(k => !ended(k));       // the ones a tournament PIN can still open
 function cupCard(k, c, live, edit) {
   const X = rulesOf(k), D = matches(k, X), s = X.standing(D), nm = t => X.ev ? entrant(s.top[0], k, X) : (doc('c/' + k + '/teams/' + t) || {}).name || 'Team ' + COLOR[t];
-  return `<article class="m ${k === live ? 'live' : ''}"><div class="top"><b>${k === live ? 'Live tournament' : s.champ ? 'Finished' : isOn(k) ? 'Under way' : 'Upcoming'}</b><span>${X.ev ? '' : pl(X.last, 'round') + ', '}${pl(X.MATCHES.length, 'match')}</span></div><h3>${esc(label(c))}</h3><p>${kindOf(X.f)}</p><p>${c.start ? esc(day(c.start) + ', ' + clock(c.start)) : 'No date yet'}${c.place ? '<br>' + esc(c.place) : ''}</p>${started(k) ? `<p><b>${s.champ ? esc(nm(s.champ)) + ' won ' : ''}${X.ev ? s.champ ? '' : s.played + ' of ' + X.MATCHES.length + ' played' : s.champ === 'b' ? s.b + '–' + s.a : s.a + '–' + s.b}</b></p>` : ''}
-  ${!edit || s.champ ? '' : started(k) ? '' : c.on ? '<p><b>Started.</b> Everyone sees the live scores.</p>' : X.ev ? '' : `<p><b>Teams are ${isFinal(k) ? '' : 'not '}final.</b></p>`}
-  ${edit ? `<button class="btn main go" id="ed-${k}" data-act="editcup" data-id="${k}">Edit</button>` : ''}</article>`;
+  return `<article class="m ${k === live ? 'live' : ''}"><div class="top"><b>${c.done ? 'Ended' : k === live ? 'Live tournament' : s.champ ? 'Finished' : isOn(k) ? 'Under way' : 'Upcoming'}</b><span>${X.ev ? '' : pl(X.last, 'round') + ', '}${pl(X.MATCHES.length, 'match')}</span></div><h3>${esc(label(c))}</h3><p>${kindOf(X.f)}</p><p>${c.start ? esc(day(c.start) + ', ' + clock(c.start)) : 'No date yet'}${c.place ? '<br>' + esc(c.place) : ''}</p>${started(k) ? `<p><b>${s.champ ? esc(nm(s.champ)) + ' won ' : ''}${X.ev ? s.champ ? '' : s.played + ' of ' + X.MATCHES.length + ' played' : s.champ === 'b' ? s.b + '–' + s.a : s.a + '–' + s.b}</b></p>` : ''}
+  ${edit && c.done ? '<p><b>Locked.</b> Only you can open or change it.</p>' : !edit || s.champ ? '' : started(k) ? '' : c.on ? '<p><b>Started.</b> Everyone sees the live scores.</p>' : X.ev ? '' : `<p><b>Teams are ${isFinal(k) ? '' : 'not '}final.</b></p>`}
+  ${edit ? `<button class="btn main go" id="ed-${k}" data-act="editcup" data-id="${k}">Edit</button>${c.done || isOn(k) ? `<button class="btn go" id="endc-${k}" data-act="${c.done ? 'unend' : 'end'}" data-id="${k}">${endText(k)}</button>` : ''}` : ''}</article>`;
 }
+
+const endText = k => ended(k) ? 'Reopen tournament' : armed === 'end' + k ? 'Tap again to end' : 'End tournament';
 
 let how = false; // showing how the points work
 const howPoints = () => `<div class="howto" id="howto"><p>The team that wins a match gets all its points. The other team gets none.</p><ul>${R.f.rounds.map((x, i) => `<li><b>${rname(i + 1)}</b><span>${pl(x.p, 'point')} for each win<br><small>${[x.s && x.s + ' singles', x.d && x.d + ' doubles'].filter(Boolean).join(', ')}: ${(x.s + x.d) * x.p} in total</small></span></li>`).join('')}</ul><p>First to ${R.need} points wins the cup.${R.total % 2 ? '' : R.f.decider ? ` At ${R.total / 2}–${R.total / 2}, one deciding singles match settles it.` : ` At ${R.total / 2}–${R.total / 2}, the cup is shared.`}</p></div>`;
 let boss = '';                                                 // showing the admin sign in: 'pw' the password, 'pin' a tournament's PIN
-const SIGNIN = () => { const h = location.hash.split('-'), all = cups(), ad = boss || (h[1] === 'admin' || !(id() in all) ? 'pw' : 'pin'), pick = h[2] in all ? h[2] : id(); return `<div class="sheet" role="dialog" aria-label="Sign in"><form id="login" class="form">${ad === 'pin'
-  ? `<div><h2>Tournament PIN sign in</h2><p class="dim">For whoever runs the tournament or keeps score. Everyone else can watch without signing in.</p></div><label><b>Tournament</b><select id="pin-cup">${Object.keys(all).sort((a, b) => all[b].year - all[a].year).map(k => `<option value="${k}" ${k === pick ? 'selected' : ''}>${esc(label(all[k]))}</option>`).join('')}</select></label><label class="pw code pin"><b>6-digit tournament PIN</b><input id="pin" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required></label>`
+const SIGNIN = () => { const h = location.hash.split('-'), all = cups(), open = openCups(), want = h[2] in all ? h[2] : id(), ad = open.length ? boss || (h[1] === 'admin' || !(id() in all) ? 'pw' : 'pin') : 'pw', pick = want; return `<div class="sheet" role="dialog" aria-label="Sign in"><form id="login" class="form">${ad === 'pin'
+  ? `<div><h2>Tournament PIN sign in</h2><p class="dim">For whoever runs the tournament or keeps score. Everyone else can watch without signing in.</p>${want in all && ended(want) ? `<p><b>${esc(label(all[want]))} has ended.</b> Only the admin can open it.</p>` : ''}</div><label><b>Tournament</b><select id="pin-cup">${open.sort((a, b) => all[b].year - all[a].year).map(k => `<option value="${k}" ${k === pick ? 'selected' : ''}>${esc(label(all[k]))}</option>`).join('')}</select></label><label class="pw code pin"><b>6-digit tournament PIN</b><input id="pin" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required></label>`
   : `<div><h2>Admin sign in</h2><p class="dim">The password opens every tournament.</p></div><label class="pw"><b>Password</b><input id="pw" type="password" autocomplete="current-password" maxlength="72" required></label>`}
-  <div class="row"><button class="btn main" id="enter">Sign in</button><button type="button" class="btn" id="back" data-go="back">Cancel</button>${ad === 'pin' ? '<button type="button" class="btn" id="boss" data-act="boss" data-k="pw">Use the password</button>' : Object.keys(all).length ? '<button type="button" class="btn" id="boss" data-act="boss" data-k="pin">Use a tournament PIN</button>' : ''}</div></form></div>`; };
+  <div class="row"><button class="btn main" id="enter">Sign in</button><button type="button" class="btn" id="back" data-go="back">Cancel</button>${ad === 'pin' ? '<button type="button" class="btn" id="boss" data-act="boss" data-k="pw">Use the password</button>' : open.length ? '<button type="button" class="btn" id="boss" data-act="boss" data-k="pin">Use a tournament PIN</button>' : ''}</div></form></div>`; };
 
 /* ---------- the admin password, and one PIN per tournament: both for the admin who has the password ---------- */
 const PASSWORD = () => `<div class="sheet" role="dialog" aria-label="Change password"><form id="setpw"><div><h2>Change password</h2><p class="dim">This is the main admin password. Other devices signed in with the old one are signed out. Tournament PINs stay the same.</p></div>
@@ -584,7 +592,8 @@ function FORM() {
   <p class="sum${bad.length ? ' bad' : ''}">${bad.length ? bad.map(esc).join('<br>') : `${pl(X.MATCHES.length, 'match')}${ev ? '' : `, ${pl(X.total, 'point')}. ${X.need} wins the cup`}.`}</p>
   ${F.id || F.first ? '' : `<div class="grid"><label>Make it the live tournament${sel('live', F.live, [[0, 'Not yet'], [1, 'Yes, now']])}</label></div>`}
   ${!k ? '' : `${step(++no, 'share', main() && !practice ? 'Invite and PIN' : 'Invite')}<div class="acts">${C.start ? b('banner', 'Banner and reminders') : ''}${inviting(k) ? b('copyinvite', 'Copy invite link') : ''}${main() && !practice ? b('pin', 'Tournament PIN') : ''}</div>
-  ${step(++no, 'start', 'Start', started(k) ? 'Play has started. Everyone sees the live scores.' : C.on ? 'Started. Everyone sees the live scores.' : 'Until you start it, everyone sees the invite. After that, the same links show the live scores.')}<div class="acts">${started(k) ? '' : C.on ? b('start0', 'Undo start') : b('start0', sure('start', 'Start tournament', 'Tap again to start'), ' main')}${live || !main() ? '' : b('golive', 'Show this one first on the site')}<button type="button" class="btn" id="openp" data-act="openpage" data-id="${k}">Open its page</button>${started(k) ? b('wipe', sure('wipe', 'Clear scores', 'Tap again to clear')) : ''}${main() ? b('drop', sure('drop', 'Delete tournament', 'Tap again to delete')) : ''}</div>`}
+  ${step(++no, 'start', 'Start', C.done ? 'The tournament has ended.' : started(k) ? 'Play has started. Everyone sees the live scores.' : C.on ? 'Started. Everyone sees the live scores.' : 'Until you start it, everyone sees the invite. After that, the same links show the live scores.')}<div class="acts">${C.done || started(k) ? '' : C.on ? b('start0', 'Undo start') : b('start0', sure('start', 'Start tournament', 'Tap again to start'), ' main')}${live || !main() ? '' : b('golive', 'Show this one first on the site')}<button type="button" class="btn" id="openp" data-act="openpage" data-id="${k}">Open its page</button>${started(k) && !C.done ? b('wipe', sure('wipe', 'Clear scores', 'Tap again to clear')) : ''}${main() ? b('drop', sure('drop', 'Delete tournament', 'Tap again to delete')) : ''}</div>
+  ${!isOn(k) ? '' : `${step(++no, 'end', 'End', C.done ? 'Ended. The scores stay on the site, and the tournament PIN cannot change anything. Reopen it to let the PIN work again.' : `End the tournament at any time. Every score so far is saved and stays on the site, but the tournament PIN can no longer change anything. ${main() ? 'Only you can edit or reopen it.' : 'Only the admin can edit or reopen it, so you will lose access.'}`)}<div class="acts">${b(C.done ? 'unend' : 'end', endText(k))}</div>`}`}
   <div class="row bar"><button class="btn main" id="savecup" data-act="savecup"${bad.length ? ' disabled' : ''}>${F.id ? 'Save changes' : 'Create tournament'}</button><button type="button" class="btn" id="back" data-act="closeform">${armed === 'close' ? 'Tap again to lose changes' : F.id ? 'Close' : 'Cancel'}</button></div></div></div>`;
 }
 // When to send reminders, for the admin; players' calendars remind them by themselves.
@@ -885,6 +894,14 @@ const ACT = {
     if (c.on) delete c.on; else c.on = Date.now();
     save('cups/' + k, c); toast(c.on ? 'Started. Everyone now sees the live scores.' : 'Not started. Everyone sees the banner again.');
   },
+  end(m, d, e) {
+    const k = e.id, X = rulesOf(k), D = matches(k, X); if (ended(k) || !leaveEdit()) return;
+    const open = X.ALL.filter(m => (D[m.id] || {}).status === 'live').length;
+    if (!twice('end' + k)) return open ? toast(`${pl(open, 'match')} not finished. The score so far is kept.`) : undefined;
+    save('cups/' + k, { ...cup(k), done: Date.now() }); toast(main() ? 'Ended. Only you can change it now.' : 'Ended. Only the admin can change it now.');
+    if (!main()) { lastTab = 'admin'; go('admin'); }
+  },
+  unend(m, d, e) { if (!main() && !practice) return; const c = { ...cup(e.id) }; delete c.done; save('cups/' + e.id, c); toast('Reopened. The tournament PIN works again.'); },
   async copyinvite(m, d, e) { try { await copy(inviteLink(e.id)); toast('Invite link copied.'); } catch { toast(inviteLink(e.id)); } },
   split() {
     const list = readNames(F.pool); if (!list.length) return toast('Add the players first.');
@@ -915,7 +932,7 @@ const ACT = {
 
   newcup() {
     const all = Object.values(cups()), k = liveId(), X = rulesOf(k), y = all.length ? Math.max(...all.map(c => +c.year || 0)) + 1 : new Date(Date.now() + 45 * 864e5).getFullYear();
-    view = null; F = { id: '', name: sport(cup(k).format).event, year: y, date: '', time: '', hours: 4, place: cup(k).place || '', note: '', f: Rules.clean(cup(k).format), pool: (k && !X.ev ? poolOf(k) : entryOf(k).filter(Boolean)).join('\n'), t: emptyTeams(k), e: entryOf(k), live: !k || X.standing(matches(k, X)).champ ? 1 : 0, first: !k }; F.listed = readNames(F.pool); relist(true); go('settings1');
+    view = null; F = { id: '', name: sport(cup(k).format).event, year: y, date: '', time: '', hours: 4, place: cup(k).place || '', note: '', f: Rules.clean(cup(k).format), pool: (k && !X.ev ? poolOf(k) : entryOf(k).filter(Boolean)).join('\n'), t: emptyTeams(k), e: entryOf(k), live: !k || ended(k) || X.standing(matches(k, X)).champ ? 1 : 0, first: !k }; F.listed = readNames(F.pool); relist(true); go('settings1');
   },
   editcup(m, d, e) {
     DR = { back: DR ? DR.back : view, pick: null, undo: DR && view === e.id ? DR.undo : [] }; view = e.id;       // the pyramid in Edit belongs to this tournament
@@ -935,7 +952,7 @@ const ACT = {
     const old = F.id ? cup(F.id) : null, k = F.id || year + 'x' + Math.random().toString(36).slice(2, 6), f = F.lock ? Rules.clean(old.format) : Rules.clean(F.f), shift = old && old.start && start && old.start !== start;
     if (Rules.check(f).length) return;
     const c = { name, year, start, hours: +F.hours, place: F.place.trim(), note: F.note.trim(), format: f, was: shift ? old.start : (old && old.was) || 0 };
-    if (old && old.on) c.on = old.on;
+    if (old && old.on) c.on = old.on; if (old && old.done) c.done = old.done;
     if (old && old.final && !Rules.isEvent(f) && f.n === Rules.clean(old.format).n) c.final = true;
     if (!Rules.isEvent(f)) { const p = readNames(F.pool); if (p.length > 40) return toast('The list can hold 40 names.'); fixLeads(); keepPlayers(c); }
     if (Rules.isEvent(f) && !F.lock) { const n = readNames(F.pool).length, room = Rules.make(f).people; if (n > Rules.limits(f)[1]) return toast(evCount(f, n)); if (n > room) return toast(`${n} names, but places for ${room}. Choose more ${f.mode === 'd' ? 'pairs' : 'players'} under Format.`); }

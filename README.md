@@ -52,6 +52,8 @@ GitHub Pages publishes `main` at https://delaware-sports.github.io/ds/
 - One admin password manages every tournament and can change everything. Change it in Admin, Change password.
 - The admin can make a 6-digit PIN for each tournament, made when it is created (Edit, Invite and PIN). Whoever signs in with it sees and manages only that
   tournament: they cannot create, delete or restore one, choose which is live, see the PIN or change the password. The database enforces this.
+- The admin, or whoever has the PIN, can end a tournament once it has started (Admin, or Edit, End). Every score so far is kept and stays public, even of matches not finished, but the PIN can no longer
+  open or change it. Only the admin can edit or reopen it. The database enforces this.
 - There are two ways to sign in, both at the bottom of every page: the admin password, or a tournament's PIN. The captains or whoever keeps
   score use the PIN. The earlier 4-digit captain and scorer codes are retired.
 

@@ -50,12 +50,10 @@ GitHub Pages publishes `main` at https://delaware-sports.github.io/ds/
 
 - Anyone with the link watches live, with no sign-in.
 - One admin password manages every tournament and can change everything. Change it in Admin, Change password.
-- The admin can make a 6-digit admin PIN for a tournament (Edit, Invite and codes, Admin PIN). Whoever signs in with it sees and manages only that
+- The admin can make a 6-digit PIN for each tournament, made when it is created (Edit, Invite and PIN). Whoever signs in with it sees and manages only that
   tournament: they cannot create, delete or restore one, choose which is live, see the PIN or change the password. The database enforces this.
-- Each tournament has one 4-digit captain code, set when the admin creates it and starting as the previous tournament's code.
-  The captain and vice captain of each team (the first two players unless the admin picks others) choose their team and enter it.
-  It lets them change scores and lineups in that tournament, and the players of the team they chose. Wrong tries pause new sign-ins,
-  but four digits are still a light lock: the admin can change the code at any time.
+- There are two ways to sign in, both at the bottom of every page: the admin password, or a tournament's PIN. The captains or whoever keeps
+  score use the PIN. The earlier 4-digit captain and scorer codes are retired.
 
 ## Database
 

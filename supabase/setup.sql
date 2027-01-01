@@ -256,5 +256,10 @@ begin
   insert into public.ds_scorers (name, hash) values ('admin', extensions.crypt(pw, extensions.gen_salt('bf', 10)))
     on conflict (name) do update set hash = excluded.hash, fails = 0, wait_until = null;
 end $$;
+-- The 4-digit captain and scorer codes are retired: nobody can sign in with one, and old sign-ins stop working.
+-- Captains and scorers use the tournament PIN.
+revoke execute on function public.ds_code(text, text, text), public.ds_codes(text, text, text) from public, anon, authenticated;
+delete from public.ds_codes;
+
 notify pgrst, 'reload schema';
 select 'Delaware Sports is ready.' as result;

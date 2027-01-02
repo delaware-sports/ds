@@ -60,7 +60,15 @@
       const n = d.sa + d.sb, at = 2 * (to - 1), late = by > 1 && d.sa >= to - 1 && d.sb >= to - 1;
       return (late ? Math.ceil(at / f.serve) + n - at : Math.floor(n / f.serve)) % 2 ? other : first;
     }
-    return { won, canEnd, validFinal, deuce, server };
+    // Matches of several parts: parts to win, parts won so far, and whether finished parts make up a whole match
+    // (3-1 is right for best of 5, 2-1 and 4-0 are not).
+    const wins = m => ((m.best || 1) + 1) / 2;
+    const tally = games => (games || []).reduce((t, g) => { t[g[0] > g[1] ? 0 : 1]++; return t; }, [0, 0]);
+    function validGames(m, games) {
+      const t = [0, 0];
+      return games.every(g => { if (!validFinal(g[0], g[1]) || Math.max(...t) >= wins(m)) return false; t[g[0] > g[1] ? 0 : 1]++; return true; }) && Math.max(...t) === wins(m);
+    }
+    return { won, canEnd, validFinal, deuce, server, wins, tally, validGames };
   }
   // "best of 5 games to 11", "best of 3 sets to 6 games", "501, first to 3 legs", "8-ball, race to 5".
   function length(f, best = 1) {

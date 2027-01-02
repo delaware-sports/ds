@@ -1,7 +1,7 @@
 # Delaware Sports
 
 Tournament maker with live scoring for table tennis, badminton, pickleball, tennis, carrom, darts, pool and other sports.
-The standard team cup format is 2 teams of 6, 5 rounds, 28 matches, 80 points.
+The standard team cup format is 2 teams of 6, 5 rounds, 28 matches, 80 points. Matches are one game to 21 and best of 3 in the final; the admin can choose 1, 3, 5 or 7 games for each round. The points for a win do not change.
 
 - **Scores**: live team score, race to 41, matches in play, round-by-round results
 - **Matches**: lineups checked against the rules, a one-tap legal draw for rounds 1 to 4, and a full-screen umpire view with undo and serve tracking

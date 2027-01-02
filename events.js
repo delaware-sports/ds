@@ -62,7 +62,7 @@
 
   function make(format) {
     if (!isEvent(format)) return team.make(format);
-    const f = clean(format), { won, canEnd, validFinal, deuce, server } = Sports.core(f);
+    const f = clean(format), { won, canEnd, validFinal, deuce, server, wins, tally, validGames } = Sports.core(f);
     const N = Array.from({ length: f.n }, (_, i) => i), G = f.type === 'gko' ? f.groups : f.type === 'rr' ? 1 : 0;
     const MATCHES = [], stages = [], size = f.mode === 'd' ? 2 : 1, letter = g => String.fromCharCode(65 + g);
     const add = m => MATCHES.push({ kind: f.mode, size, best: f.best, ...m });
@@ -117,13 +117,6 @@
     for (const m of MATCHES) byId[m.id] = m;
 
     const winner = d => d && d.status === 'done' ? (d.sa > d.sb ? 'a' : 'b') : '';
-    const need = m => (m.best + 1) / 2;
-    const tally = games => (games || []).reduce((t, g) => { t[g[0] > g[1] ? 0 : 1]++; return t; }, [0, 0]);
-    // Finished games that make up a whole match: 3-1 is right for best of 5, 2-1 and 4-0 are not.
-    function validGames(m, games) {
-      const t = [0, 0];
-      return games.every((g, i) => { if (!validFinal(g[0], g[1]) || Math.max(...t) >= need(m)) return false; t[g[0] > g[1] ? 0 : 1]++; return true; }) && Math.max(...t) === need(m);
-    }
     const order = docs => { const o = docs.order; return Array.isArray(o) && o.length === f.n && N.every(i => o.includes(i)) ? o : N; };
 
     // Group order by the ITTF method: match points (win 2, loss 1, not played 0), then among those
@@ -229,7 +222,7 @@
       if (s.top.length) s.champ = 'e' + s.top[0];
       return s;
     }
-    return { ev: true, f, N, MATCHES, ALL: MATCHES, stages, groups, letter, last: stages.length, people: f.n * size, find: id => MATCHES.find(m => m.id === id), byId, won, canEnd, validFinal, deuce, server, winner, need, tally, validGames, table, groupDone, slots, known, ready, locked, standing, first, rounds: R, wiring, canMove, swapPlaces, swapEntrants, swapRounds, openRound, fixed, canUse, layout };
+    return { ev: true, f, N, MATCHES, ALL: MATCHES, stages, groups, letter, last: stages.length, people: f.n * size, find: id => MATCHES.find(m => m.id === id), byId, won, canEnd, validFinal, deuce, server, winner, need: wins, wins, tally, validGames, table, groupDone, slots, known, ready, locked, standing, first, rounds: R, wiring, canMove, swapPlaces, swapEntrants, swapRounds, openRound, fixed, canUse, layout };
   }
 
   Object.assign(Rules, { clean, check, make, TYPES, typeOf, typeName, preset, isEvent, fit, limits, pairUp });

@@ -80,3 +80,19 @@ test('dragging a player to another match keeps the lineup rules', () => {
   assert.deepEqual(X.trade(D, 'a', '', 4, 'r1s2', -1).docs, { r1s2: { a: [4] } });
   assert.equal(X.trade(D, 'a', '', 2, 'r2d1', 3).why, 'Already in this match');
 });
+
+test('the final is best of 3 for the same 5 points; every other match is one game', () => {
+  const X = Rules.make(), fin = X.MATCHES.filter(m => m.final);
+  assert.deepEqual(fin.map(m => [m.best, m.pts]), Array(4).fill([3, 5]));
+  assert.ok(X.ALL.filter(m => !m.final).every(m => m.best === 1));
+  assert.equal(X.total, 80); assert.equal(X.need, 41);
+  assert.ok(X.validGames(fin[0], [[21, 10], [15, 21], [22, 20]])); assert.ok(!X.validGames(fin[0], [[21, 10]])); assert.ok(!X.validGames(fin[0], [[21, 10], [21, 9], [21, 8]]));
+  const d = { a: [0], b: [0], games: [[21, 10], [15, 21], [22, 20]], sa: 2, sb: 1, status: 'done' };
+  assert.equal(X.standing({ [fin[0].id]: d }).a, 5); assert.equal(X.players({ [fin[0].id]: d })[0].diff, 7);
+  const mvp = docs => X.players(docs).filter(p => p.w).map(p => [p.t, p.i, p.cup, p.w]), dbl = { ...d, a: [1, 2], b: [1, 2] };
+  assert.deepEqual(mvp({ [fin[0].id]: d }), [['a', 0, 5, 1]]);                     // 5 in the MVP race even when all 3 games are played
+  assert.deepEqual(mvp({ [fin[2].id]: dbl }), [['a', 1, 5, 1], ['a', 2, 5, 1]]);
+  assert.equal(Rules.make({ ...Rules.DEFAULT, final: false }).MATCHES.at(-1).best, 1);
+  const Y = Rules.make({ rounds: [{ s: 2, d: 1, p: 1, g: 3 }, { s: 1, d: 1, p: 4, g: 1 }] });
+  assert.deepEqual(Y.MATCHES.map(m => [m.best, m.pts]), [[3, 1], [3, 1], [3, 1], [1, 4], [1, 4]]);
+});

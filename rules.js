@@ -2,6 +2,7 @@
 // Rules.make(format) builds the match list and checks for one format.
 (function (root) {
   const Sports = typeof module !== 'undefined' && module.exports ? require('./sports.js') : root.Sports;
+  // A round: s singles and d doubles worth p points each, every match best of g games. Without g, the championship round is best of 3 and the rest one game.
   const DEFAULT = {
     n: 6,                                         // players per team
     rounds: [{ s: 3, d: 3, p: 1 }, { s: 3, d: 3, p: 2 }, { s: 3, d: 3, p: 3 }, { s: 3, d: 3, p: 4 }, { s: 2, d: 2, p: 5 }],
@@ -16,7 +17,7 @@
     return {
       n: int(f.n, 2, 10, D.n), max: int(f.max, 0, 9, D.max), pairs: yes(f.pairs, D.pairs), final: yes(f.final, D.final),
       ...Sports.scoring(f, 'team'), decider: yes(f.decider, D.decider),
-      rounds: (Array.isArray(f.rounds) && f.rounds.length ? f.rounds : D.rounds).slice(0, 8).map(r => ({ s: int(r && r.s, 0, 6, 0), d: int(r && r.d, 0, 6, 0), p: int(r && r.p, 1, 20, 1) }))
+      rounds: (Array.isArray(f.rounds) && f.rounds.length ? f.rounds : D.rounds).slice(0, 8).map((r, i, all) => ({ s: int(r && r.s, 0, 6, 0), d: int(r && r.d, 0, 6, 0), p: int(r && r.p, 1, 20, 1), g: [1, 3, 5, 7].includes(r && +r.g) ? +r.g : yes(f.final, D.final) && i === all.length - 1 && Sports.of(f) === Sports.S.tt ? 3 : 1 }))
     };
   }
   // Why a format cannot be played, in words, or [].
@@ -32,12 +33,12 @@
 
   function make(format) {
     const f = clean(format), last = f.rounds.length, MATCHES = [], N = Array.from({ length: f.n }, (_, i) => i);
-    f.rounds.forEach((r, i) => { for (const kind of ['s', 'd']) for (let n = 1; n <= r[kind]; n++) MATCHES.push({ id: 'r' + (i + 1) + kind + n, round: i + 1, kind, n, pts: r.p, size: kind === 's' ? 1 : 2, final: f.final && i + 1 === last }); });
-    const DECIDER = { id: 'tb', round: 0, kind: 's', n: 1, pts: 0, size: 1, tb: true };
+    f.rounds.forEach((r, i) => { for (const kind of ['s', 'd']) for (let n = 1; n <= r[kind]; n++) MATCHES.push({ id: 'r' + (i + 1) + kind + n, round: i + 1, kind, n, pts: r.p, size: kind === 's' ? 1 : 2, final: f.final && i + 1 === last, best: r.g }); });
+    const DECIDER = { id: 'tb', round: 0, kind: 's', n: 1, pts: 0, size: 1, tb: true, best: 1 };
     const ALL = MATCHES.concat(DECIDER), total = MATCHES.reduce((t, m) => t + m.pts, 0), need = Math.floor(total / 2) + 1;
     const find = id => ALL.find(m => m.id === id), early = m => !m.final && !m.tb;
 
-    const { won, canEnd, validFinal, deuce, server } = Sports.core(f);
+    const { won, canEnd, validFinal, deuce, server, wins, tally, validGames } = Sports.core(f);
     const winner = d => d && d.status === 'done' ? (d.sa > d.sb ? 'a' : 'b') : '';
     // Why player i of `team` cannot join match m beside `picked`, or ''.
     function blocked(docs, team, m, i, picked) {
@@ -116,13 +117,14 @@
           const d = docs[m.id]; if (!d || !(d[t] || []).includes(i)) continue;
           const w = winner(d); if (!w) continue;
           if (w === t) { p.w++; p.cup += m.pts; } else p.l++;
-          p.diff += t === 'a' ? d.sa - d.sb : d.sb - d.sa;
+          const diff = (d.games || []).length ? d.games.reduce((x, g) => x + g[0] - g[1], 0) : d.sa - d.sb;      // points, over every game played
+          p.diff += t === 'a' ? diff : -diff;
         }
         rows.push(p);
       }
       return rows.sort((x, y) => y.cup - x.cup || y.w - x.w || y.diff - x.diff || x.l - y.l);
     }
-    return { f, N, MATCHES, DECIDER, ALL, total, need, last, find, early, won, canEnd, validFinal, winner, deuce, server, blocked, swap, trade, ready, standing, draw, players };
+    return { f, N, MATCHES, DECIDER, ALL, total, need, last, find, early, won, canEnd, validFinal, winner, deuce, server, wins, tally, validGames, blocked, swap, trade, ready, standing, draw, players };
   }
 
   const Rules = { DEFAULT, clean, check, make };
